@@ -232,3 +232,97 @@ export async function fetchBindingSite(item) {
         translated: resolved.translated,
     };
 }
+
+const FETCH_TIMEOUT_MS = 120_000;
+const AFDB_PREDICTION_API = 'https://alphafold.ebi.ac.uk/api/prediction/';
+
+class StructureFetchError extends Error {
+    constructor(url, status) {
+        super(`failed to fetch ${url}${status ? ` (${status})` : ''}`);
+        this.name = 'StructureFetchError';
+        this.url = url;
+        this.status = status;
+    }
+}
+
+async function fetchChecked(url) {
+    try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!res.ok) throw new StructureFetchError(url, res.status);
+        return res;
+    } catch (err) {
+        if (err instanceof StructureFetchError) throw err;
+        throw new StructureFetchError(url, err?.name === 'TimeoutError' ? 'timed out' : err?.message);
+    }
+}
+
+async function fetchFirst(urls) {
+    let lastErr;
+    for (const url of urls) {
+        try {
+            return { text: await (await fetchChecked(url)).text(), url };
+        } catch (err) {
+            lastErr = err;
+        }
+    }
+    throw lastErr;
+}
+
+export function afdbModel(name) {
+    const match = /^AF-(.+?)-F\d+/.exec(String(name ?? ''));
+    return match ? { modelId: match[0], accession: match[1] } : null;
+}
+
+// The prediction API names the current model file. modelId picks a fragment, F1 otherwise.
+export async function fetchAlphaFoldModel(accession, { modelId = null } = {}) {
+    const api = `${AFDB_PREDICTION_API}${encodeURIComponent(accession)}`;
+    const records = await (await fetchChecked(api)).json().catch(() => null);
+    // The API renamed entryId to modelEntityId; either may be present.
+    const idOf = record => record?.modelEntityId ?? record?.entryId ?? '';
+    const list = Array.isArray(records) ? records : [];
+    const record = list.find(r => idOf(r) === modelId)
+        ?? list.find(r => idOf(r).endsWith('-F1')) ?? list[0];
+    const urls = [record?.pdbUrl, record?.cifUrl].filter(Boolean);
+    if (!urls.length) throw new StructureFetchError(api, 'no model for this accession');
+    return fetchFirst(urls);
+}
+
+const DB_SOURCES = [
+    {
+        match: db => db === 'BFVD',
+        fetch: acc => fetchFirst([`https://bfvd.steineggerlab.workers.dev/pdb/${acc}.pdb`]),
+    },
+    {
+        match: db => db.startsWith('afdb'),
+        fetch: (acc, target) => {
+            const model = afdbModel(target);
+            return model ? fetchAlphaFoldModel(model.accession, model) : fetchAlphaFoldModel(acc);
+        },
+    },
+    {
+        match: db => db.includes('esm'),
+        fetch: acc => fetchFirst([`https://api.esmatlas.com/fetchPredictedStructure/${acc}.pdb`]),
+    },
+    {
+        // Every PDB entry has an mmCIF; large ones have no PDB-format file.
+        match: db => db.startsWith('pdb'),
+        fetch: acc => fetchFirst([`https://files.rcsb.org/download/${acc.substring(0, 4).toUpperCase()}.cif`]),
+    },
+];
+
+export class DatabaseNotResolvableError extends Error {
+    constructor(db) {
+        super(`no public structure URL is known for database "${db}" — reconstruct instead`);
+        this.name = 'DatabaseNotResolvableError';
+        this.db = db;
+    }
+}
+
+// target, the hit's name, can name the exact AlphaFold DB model.
+export async function resolveStructureFromDb(db, accession, { target = null } = {}) {
+    if (!db || !accession) throw new DatabaseNotResolvableError(db ?? '(none)');
+    const source = DB_SOURCES.find(s => s.match(String(db)));
+    if (!source) throw new DatabaseNotResolvableError(db);
+    const { text, url } = await source.fetch(String(accession), target);
+    return { text, url, db, accession };
+}

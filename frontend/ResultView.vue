@@ -193,6 +193,7 @@ import NavigationButton from './NavigationButton.vue';
 import { mergePdbs, concatenatePdbs,
     getAccession} from './Utilities';
 
+import { DatabaseNotResolvableError, resolveStructureFromDb } from './lib/accession.js';
 import { debounce } from './lib/debounce';
 import { buildCaTrace } from './lib/pdbAssembly.js';
 import { targetChain } from './lib/targetName.js';
@@ -560,54 +561,28 @@ export default {
             this.toggleSourceDb = db
         },
         async fetchStructureFileURL (accession, info, signal=undefined) {
-            const db = info.db
-            const fetchWithURL = async (url, retry) => {
-                const response = await fetch(url, {signal})
-                if (signal?.aborted) { 
-                    throw new DOMException('Aborted', 'AbortError') 
+            const throwIfAborted = () => {
+                if (signal?.aborted) {
+                    throw new DOMException('Aborted', 'AbortError')
                 }
-                if (!response.ok) {
-                    if (retry) { 
-                        return await fetchWithURL(url.replace(/\.pdb$/, ".cif"), false) 
-                    }
-                    else { 
-                        throw new DOMException('Failed to fetch', 'FetchError') 
-                    }
-                } return await response.text()
             }
-
-            if (!db || !accession) { 
+            if (!info.db || !accession) {
                 throw new DOMException('Invalid entry', 'FetchError') 
             }
-            if (signal?.aborted) { 
-                throw new DOMException('Aborted', 'AbortError') 
-            }
+            throwIfAborted()
 
+            let found
             try {
-                if (db == "BFVD") {
-                    const url = `https://bfvd.steineggerlab.workers.dev/pdb/${accession}.pdb`
-                    return await fetchWithURL(url, false)
-                } else if (db.startsWith('afdb')) {
-                    const url = `https://alphafold.ebi.ac.uk/files/${accession}.pdb`
-                    // First attempt pdb, then cif.
-                    return await fetchWithURL(url, true)
-                } else if (db.includes('esm')) {
-                    const url = `https://api.esmatlas.com/fetchPredictedStructure/${ accession }.pdb`
-                    return await fetchWithURL(url, false)
-                } else if (db.startsWith('pdb')) {
-                    // First attempt pdb, then cif.
-                    // PDB accepts only the first 4 characters as accession.
-                    const url = `https://files.rcsb.org/download/${accession.substring(0, 4).toUpperCase()}.cif`
-                    return await fetchWithURL(url, true)
-                } else { 
-                    const mock = await this.getMockPdb(info, signal)
-                    // throw new Error()
-                    const pdb = await this.predictGivenPdb(mock.pdb, signal)
-                    return pdb
-                }
+                found = await resolveStructureFromDb(info.db, accession, { target: accession })
             } catch (error) {
-                throw error
+                if (!(error instanceof DatabaseNotResolvableError)) {
+                    throw error
+                }
+                const mock = await this.getMockPdb(info, signal)
+                return await this.predictGivenPdb(mock.pdb, signal)
             }
+            throwIfAborted()
+            return found.text
         }
     }
 };
