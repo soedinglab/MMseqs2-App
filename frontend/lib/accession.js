@@ -51,16 +51,10 @@ export function fetchAccession(accession, source) {
                 .then(text => resolve({ name: upper + '.cif', text }))
                 .catch(fail);
         } else if (source === 'AlphaFoldDB') {
-            getJson('https://alphafold.ebi.ac.uk/api/search?q=(text:*' + accession
-                    + ' OR text:' + accession + '*)&type=main&start=0&rows=1')
-                .then(data => {
-                    const docs = data.docs;
-                    if (!docs || docs.length === 0) { fail(); return; }
-                    const cif = docs[0].entryId + '-model_v' + docs[0].latestVersion + '.pdb';
-                    getText('https://alphafold.ebi.ac.uk/files/' + cif)
-                        .then(text => resolve({ name: cif, text }))
-                        .catch(fail);
-                })
+            // Takes a UniProt accession or a model id such as AF-Q8W3K0-F2.
+            const model = afdbModel(accession);
+            fetchAlphaFoldModel(model?.accession ?? accession, model ?? {})
+                .then(({ text, url }) => resolve({ name: url.split('/').pop(), text }))
                 .catch(fail);
         } else {
             fail();
