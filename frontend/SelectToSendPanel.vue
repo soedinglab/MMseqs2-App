@@ -89,10 +89,11 @@
 <script>
 
 import { StorageWrapper} from './lib/HistoryMixin.js';
-import { encodeMultimer, getAccession, mockPDB, sleep } from './Utilities';
+import { getAccession, mockPDB, sleep } from './Utilities';
 import { BlobDatabase } from './lib/BlobDatabase';
 import { structureRemarkLine, structureRemarkPrefix } from './lib/structureRemark.js';
-import { extractChains, listChains, normalizePdb } from './lib/structureText.js';
+import { normalizePdb, queryStructureToSend } from './lib/structureText.js';
+import { queryNameParts } from './lib/targetName.js';
 
 const localDb = BlobDatabase()
 
@@ -285,57 +286,9 @@ export default {
                 // const failed = settled.filter(r => r.status == "fulfilled" && !r.value?.pdb).map(r=> r.value?.name)
                 await saveAsChunk(values, this.chunkSize, signal)
                 if (includeQuery) {
-                    let queryPdb = "";
-                    if (this.$LOCAL) {
-                        if (this.hits.queries[0].hasOwnProperty('pdb')) {
-                            queryPdb = JSON.parse(this.hits.queries[0].pdb);
-                        } else {
-                            queryPdb = mockPDB(this.hits.queries[0].qCa, this.hits.queries[0].sequence, 'A');
-                        }
-                    } else if (this.$route.params.ticket.startsWith('user-')) {
-                        // Check for special 'user' ticket for when users have uploaded JSON
-                        if (this.hits.queries[0].hasOwnProperty('pdb')) {
-                            queryPdb = JSON.parse(this.hits.queries[0].pdb);
-                        } else {
-                            const localData = this.$root.userData[this.$route.params.entry];
-                            queryPdb = mockPDB(localData.queries[0].qCa, localData.queries[0].sequence, 'A');
-                        }
-                    } else {
-                        try {
-                            const request = await this.$axios.get("api/result/" + this.$route.params.ticket + '/query');
-                            queryPdb = normalizePdb(request.data);
-                        } catch (e) {
-                            queryPdb = "";
-                        }
-                    }
-                    const isComplex = this.hits?.type == "complexsearch" || this.hits?.queries?.length > 1
-                    const isCif = typeof queryPdb === 'string'
-                        && (queryPdb.trimStart().startsWith("data_") || queryPdb.trimStart().startsWith("#"))
-                    let queryName = "query"
-                    let queryBlob = null
-                    if (isComplex) {
-                        const chains = await listChains(queryPdb)
-                        if (chains.length === 0) {
-                            throw new Error("query structure has no CA atoms")
-                        }
-                        const result = encodeMultimer(chains.map(c => ({pdb: mockPDB(c.ca, c.seq, c.chain), chain: c.chain})))
-                        queryBlob = new Blob([result.pdb], {type: "text/plain"})
-                        queryName += result.suffix
-                    } else {
-                        const chain = await this.queryChain(queryPdb)
-                        if (chain) {
-                            queryPdb = await extractChains(queryPdb, [chain], { name: `query_${chain}` })
-                            queryName += `_${chain}.cif`
-                        } else {
-                            // If no extension is appended to the query's file name, cif query file could be parsed as pdb file,
-                            // resulting in unexpected drop. So manually add extension suffix.
-                            // As multimer query is automatically converted to pdb file, this process is unnecessary for that case.
-                            queryName += isCif ? ".cif" : ".pdb"
-                        }
-                        queryBlob = new Blob([queryPdb], {type: "text/plain"})
-                    }
-                    await localDb.setItem("msa.query.forwarded_query", queryBlob)
-                    await localDb.setItem("msa.query.forwarded_query_name", queryName)
+                    const query = await this.queryToSend()
+                    await localDb.setItem("msa.query.forwarded_query", query.blob)
+                    await localDb.setItem("msa.query.forwarded_query_name", query.name)
                 }
                 this.loading = false
                 this.cancelCtl = null
@@ -352,14 +305,37 @@ export default {
             }
             this.$router.push({name:'foldmason'})
         },
-        // A monomer search splits a multi-chain upload into one query per chain, named <file>_<chain>.
-        async queryChain(text) {
-            const chains = (await listChains(text)).map(c => c.chain)
-            if (chains.length < 2) return null
-            const name = this.hits?.queries?.[0]?.header?.split(/\s+/)[0] ?? ''
-            const cut = name.lastIndexOf('_')
-            const chain = cut === -1 ? '' : name.slice(cut + 1)
-            return chains.includes(chain) ? chain : null
+        async queryToSend() {
+            let queryPdb = "";
+            if (this.$LOCAL) {
+                if (this.hits.queries[0].hasOwnProperty('pdb')) {
+                    queryPdb = JSON.parse(this.hits.queries[0].pdb);
+                } else {
+                    queryPdb = mockPDB(this.hits.queries[0].qCa, this.hits.queries[0].sequence, 'A');
+                }
+            } else if (this.$route.params.ticket.startsWith('user-')) {
+                // Check for special 'user' ticket for when users have uploaded JSON
+                if (this.hits.queries[0].hasOwnProperty('pdb')) {
+                    queryPdb = JSON.parse(this.hits.queries[0].pdb);
+                } else {
+                    const localData = this.$root.userData[this.$route.params.entry];
+                    queryPdb = mockPDB(localData.queries[0].qCa, localData.queries[0].sequence, 'A');
+                }
+            } else {
+                try {
+                    const request = await this.$axios.get("api/result/" + this.$route.params.ticket + '/query');
+                    queryPdb = normalizePdb(request.data);
+                } catch (e) {
+                    queryPdb = "";
+                }
+            }
+            const isComplex = this.hits?.type == "complexsearch" || this.hits?.queries?.length > 1
+            // Query names read <file>[_MODEL_<n>]_<chain>; a monomer search splits the upload by chain.
+            const { model, chain } = queryNameParts(this.hits?.queries?.[0]?.header?.split(/\s+/)[0])
+            const query = await queryStructureToSend(queryPdb, {
+                model, chain, index: Number(this.$route.params.entry), perChain: !isComplex,
+            })
+            return { blob: new Blob([query.text], {type: "text/plain"}), name: query.name }
         },
         async sendToFoldDisco() {
             if (this.loading) { 

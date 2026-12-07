@@ -1,4 +1,4 @@
-import { atomToPdbRow } from './pdbAssembly.js';
+import { atomToPdbRow, buildCaTrace } from './pdbAssembly.js';
 
 // Residue reader for PDB and mmCIF text, backed by molstar's structure model. molstar is loaded on
 // first use, so pages that only need the text helpers at the bottom do not pull it in.
@@ -665,4 +665,107 @@ export function stripUntypedChemComp(text) {
     }
 
     return changed ? out.join('\n') : text;
+}
+
+// Models of an ensemble, such as an NMR entry, which foldseek searches model by model.
+
+/** foldseek's model number: the MODEL serial or model_num, else the position. */
+function modelNumber(value, position) {
+    return /^\d+$/.test(value) ? Number(value) : position;
+}
+
+/** The model number of each line: null outside a model, and no `models` when a row spans lines. */
+function lineModels(text) {
+    const lines = text.split('\n');
+    const models = new Array(lines.length).fill(null);
+    let count = 0;
+
+    if (!isCif(text)) {
+        let current = null;
+        lines.forEach((line, i) => {
+            if (line.startsWith('MODEL')) {
+                count++;
+                current = modelNumber(line.slice(5).trim(), count);
+            } else if (line.startsWith('ENDMDL')) {
+                current = null;
+            } else {
+                models[i] = current;
+            }
+        });
+        return { lines, models, count };
+    }
+
+    const loop = lines.findIndex((line, i) => line.trim() === 'loop_'
+        && lines[i + 1]?.trim().startsWith('_atom_site.'));
+    if (loop === -1) return { lines, models, count };
+    const headers = [];
+    let i = loop + 1;
+    for (; i < lines.length && lines[i].trim().startsWith('_atom_site.'); i++) {
+        headers.push(lines[i].trim().split(/\s+/)[0]);
+    }
+    const column = headers.indexOf('_atom_site.pdbx_PDB_model_num');
+    if (column === -1) return { lines, models, count };
+
+    const seen = [];
+    for (; i < lines.length; i++) {
+        const row = lines[i].trim();
+        if (row === '' || row === '#' || row === 'loop_' || row.startsWith('_') || row.startsWith('data_')) break;
+        const values = splitCifRow(row);
+        // A row continued on the next line cannot be filtered line by line.
+        if (values.length !== headers.length) return { lines, models: undefined, count: 0 };
+        if (!seen.includes(values[column])) seen.push(values[column]);
+        models[i] = modelNumber(values[column], seen.indexOf(values[column]) + 1);
+    }
+    return { lines, models, count: seen.length, cif: true };
+}
+
+export function modelCount(text) {
+    return lineModels(text).count;
+}
+
+// The model foldseek names `<file>_MODEL_<n>_<chain>`; null for a single model or a missing one.
+export function selectModel(text, model) {
+    const { lines, models, count, cif } = lineModels(text);
+    if (!models || count < 2 || !models.includes(model)) return null;
+    if (cif) return lines.filter((_, i) => models[i] === null || models[i] === model).join('\n');
+
+    // Header records come before the first MODEL.
+    const first = lines.findIndex(line => line.startsWith('MODEL'));
+    const kept = lines.filter((_, i) => i < first || models[i] === model);
+    return [...kept, 'END', ''].join('\n');
+}
+
+/** The name with its format's extension; a multimer-encoded name gets none. */
+export function ensureStructureExtension(name, text) {
+    if (name.includes('-_-_-_')) return name;
+    const head = text.trimStart();
+    const wanted = head.startsWith('data_') || head.startsWith('#') ? '.cif' : '.pdb';
+    return name.endsWith(wanted) ? name : `${name}${wanted}`;
+}
+
+/**
+ * The query structure for one query of a search: the `model` of an ensemble, and with `perChain`
+ * its `chain`, or without a model the chain at `index`; otherwise, with `encode`, one multimer.
+ */
+export async function queryStructureToSend(upload, {
+    model = null, chain = null, index = null, perChain = false, encode = true,
+} = {}) {
+    const picked = model === null ? null : selectModel(upload, model);
+    const text = picked ?? upload;
+    const base = picked ? `query_MODEL_${model}` : 'query';
+    const chains = perChain || encode ? await listChains(text) : [];
+
+    if (perChain && chains.length > 1) {
+        const name = chains.some(c => c.chain === chain) ? chain
+            : picked ? null : chains[index]?.chain ?? null;
+        if (name) {
+            const content = await extractChains(text, [name], { name: `${base}_${name}` });
+            return { name: ensureStructureExtension(`${base}_${name}`, content), text: content, chains: 1 };
+        }
+    }
+    if (encode && chains.length > 1) {
+        const { pdb, suffix, renamed } = buildCaTrace(chains);
+        return { name: `${base}${suffix}`, text: pdb, chains: chains.length, ...(renamed ? { renamed } : {}) };
+    }
+    return { name: ensureStructureExtension(base, text), text };
 }

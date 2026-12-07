@@ -47,6 +47,15 @@ export const getAccession = (name) => {
   return pos != -1 ? name.substring(0, pos) : name;
 };
 
+/** The model and chain of a foldseek entry name, `<file>[_MODEL_<n>]_<chain>`. */
+export const queryNameParts = (name) => {
+  const text = String(name ?? "");
+  const model = /_MODEL_(\d+)_[^_]*$/.exec(text);
+  const cut = text.lastIndexOf("_");
+  const chain = cut === -1 ? "" : text.slice(cut + 1);
+  return { model: model ? Number(model[1]) : null, chain: chain === "" ? null : chain };
+};
+
 // The whole chain name, `A-2` for an assembly copy, where getChainName keeps its first letter.
 export const targetChain = (target) => {
   const name = String(target ?? "").split(" ")[0];
