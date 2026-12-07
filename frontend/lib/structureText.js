@@ -2,6 +2,7 @@ import { atomToPdbRow } from './pdbAssembly.js';
 
 // Residue reader for PDB and mmCIF text, backed by molstar's structure model. molstar is loaded on
 // first use, so pages that only need the text helpers at the bottom do not pull it in.
+// molstar's commonjs tree is named so Node can run this unbundled; the bundlers alias it to ESM.
 
 let OrderedSet, CIF, CifCategory, CifField, CifWriter, parsePDB, trajectoryFromMmCIF, trajectoryFromPDB,
     getProteinOneLetterCode, Queries, Structure, StructureElement, StructureProperties, StructureQuery,
@@ -11,16 +12,16 @@ let molstarLoading = null;
 function loadMolstar() {
     if (molstarLoading) return molstarLoading;
     molstarLoading = Promise.all([
-        import('molstar/lib/mol-data/int.js'),
-        import('molstar/lib/mol-io/reader/cif.js'),
-        import('molstar/lib/mol-io/writer/cif.js'),
-        import('molstar/lib/mol-io/reader/pdb/parser.js'),
-        import('molstar/lib/mol-model-formats/structure/mmcif.js'),
-        import('molstar/lib/mol-model-formats/structure/pdb.js'),
-        import('molstar/lib/mol-model/sequence/constants.js'),
-        import('molstar/lib/mol-model/structure.js'),
-        import('molstar/lib/mol-model/structure/export/mmcif.js'),
-        import('molstar/lib/mol-task/index.js'),
+        import('molstar/lib/commonjs/mol-data/int.js'),
+        import('molstar/lib/commonjs/mol-io/reader/cif.js'),
+        import('molstar/lib/commonjs/mol-io/writer/cif.js'),
+        import('molstar/lib/commonjs/mol-io/reader/pdb/parser.js'),
+        import('molstar/lib/commonjs/mol-model-formats/structure/mmcif.js'),
+        import('molstar/lib/commonjs/mol-model-formats/structure/pdb.js'),
+        import('molstar/lib/commonjs/mol-model/sequence/constants.js'),
+        import('molstar/lib/commonjs/mol-model/structure.js'),
+        import('molstar/lib/commonjs/mol-model/structure/export/mmcif.js'),
+        import('molstar/lib/commonjs/mol-task/index.js'),
     ]).then(([int, cifReader, cifWriter, pdb, mmcifFormat, pdbFormat, sequence, structure, mmcifExport, task]) => {
         ({ OrderedSet } = int);
         ({ CIF, CifCategory, CifField } = cifReader);

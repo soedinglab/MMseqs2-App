@@ -142,7 +142,9 @@ module.exports = (env, argv) => {
         resolve: {
             extensions: ['.js', '.vue', '.json'],
             alias: {
-                'vue$': 'vue/dist/vue.runtime.esm.js'
+                'vue$': 'vue/dist/vue.runtime.esm.js',
+                'molstar/lib/commonjs': path.resolve('./node_modules/molstar/lib'),
+                'molstar': path.resolve('./node_modules/molstar')
             }
         },
         experiments: {
