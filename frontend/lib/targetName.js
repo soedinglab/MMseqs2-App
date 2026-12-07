@@ -32,7 +32,7 @@ export const getAccession = (name) => {
   }
 
   // name = name.replaceAll(/-assembly[0-9]/g, "");
-  name = name.replaceAll(/\.(cif|pdb|gz)/g, "");
+  name = name.replaceAll(/\.(cif|pdb|gz)/g, "").replace(/\.ent$/, "");
 
   if (/_v[0-9]+$/.test(name)) {
     return name;
