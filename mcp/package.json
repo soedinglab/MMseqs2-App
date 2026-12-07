@@ -1,0 +1,48 @@
+{
+  "name": "marv-mcp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Run Steinegger Lab tools, chain them, and produce inspectable result artifacts.",
+  "keywords": [
+    "mcp",
+    "modelcontextprotocol",
+    "foldseek",
+    "foldmason",
+    "folddisco",
+    "protein",
+    "structure",
+    "bioinformatics",
+    "structural-biology",
+    "alignment"
+  ],
+  "homepage": "https://github.com/soedinglab/MMseqs2-App/tree/master/mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soedinglab/MMseqs2-App.git",
+    "directory": "mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/soedinglab/MMseqs2-App/issues"
+  },
+  "author": "steineggerlab",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "bin": {
+    "marv-mcp": "bin/marv-mcp.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "msa-webgpu": "^0.0.10"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:mcpb": "node scripts/pack-mcpb.mjs",
+    "build:plugin-runtime": "node scripts/pack-plugin-runtime.mjs"
+  }
+}
