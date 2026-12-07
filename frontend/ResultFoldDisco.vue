@@ -141,8 +141,9 @@
                     :getSingleSelectionInfo="getSingleSelectionInfo"
                     :getMultipleSelectionInfo="getMultipleSelectionInfo"
                     :getSinglePdb="getPdbToSend"
-                    :getMockPdb="getPdbToSend"
+                    :getMockPdb="getMotifChainsPdb"
                     :getOrigPdb="getOrigPdbToSend"
+                    :getQueryToSend="getQueryToSend"
                     :batchSize="4"
                     :chunkSize="32"
                     @clearAll="clearAllEntries"
@@ -191,6 +192,9 @@ import StructureViewerMotif from './StructureViewerMotif.vue';
 // import SankeyDiagram from './SankeyDiagram.vue';
 import { debounce } from './lib/debounce.js';
 import { normalizeId, splitId } from './lib/hitId.js';
+import { motifChainsOf, queryMotifChains } from './lib/motifChains.js';
+import { buildCaTrace } from './lib/pdbAssembly.js';
+import { ensureStructureExtension, listChains, normalizePdb } from './lib/structureText.js';
 
 // See ResultView: hits per database entering a merged ranking, before the 100-row cap.
 // import { thresholdScott } from 'd3';
@@ -201,6 +205,12 @@ import SelectToSendPanel from './SelectToSendPanel.vue';
 import NameField from './NameField.vue';
 import TopHits from './TopHits.vue';
 import Top100Folddisco from './Top100Folddisco.vue';
+
+// FoldMason reads a structure as one chain, so several chains are joined in the order given.
+function caTrace(chains, base) {
+    const { pdb, suffix, ids } = buildCaTrace(chains);
+    return { pdb, isMultimer: suffix !== '', name: `${base}_${ids.join('')}${suffix}` };
+}
 
 function getAbsOffsetTop($el) {
     var sum = 0;
@@ -232,6 +242,7 @@ export default {
             error: "",
             hits: null,
             queryPdb: null,
+            queryChains: null,
             targetPdb: null,
             alignment: null,
             activeTarget: null,
@@ -261,6 +272,8 @@ export default {
         this.getPdbToSend = this.getPdbToSend.bind(this)
         this.getTargetPdb = this.getTargetPdb.bind(this)
         this.getOrigPdbToSend = this.getOrigPdbToSend.bind(this)
+        this.getMotifChainsPdb = this.getMotifChainsPdb.bind(this)
+        this.getQueryToSend = this.getQueryToSend.bind(this)
     },
     beforeDestroy() {
         window.removeEventListener("resize", this.handleAlignmentBoxResize);
@@ -613,6 +626,9 @@ export default {
 
             return arr
         },
+        hitOf(info) {
+            return this.hits.results[this.dbToIdx[info.db]]?.alignments?.[info.idx]?.[0]
+        },
         async getPdbToSend(info, signal) {
             // Alternative of getMockPdb()
             if (signal?.aborted) { 
@@ -633,11 +649,50 @@ export default {
             let residues = item.targetresidues
             return [pdb, residues]
         },
+        queryChainList() {
+            if (!this.queryPdb) {
+                return Promise.resolve(null)
+            }
+            if (!this.queryChains) {
+                this.queryChains = listChains(normalizePdb(this.queryPdb))
+            }
+            return this.queryChains
+        },
+        // FoldMason gets a hit's motif chains.
+        async getMotifChainsPdb(info, signal) {
+            const sent = await this.getPdbToSend(info, signal)
+            const queryChains = await this.queryChainList()
+            if (!queryChains) {
+                return sent
+            }
+            const item = this.hitOf(info)
+            const { chains, names } = motifChainsOf(await listChains(normalizePdb(sent.pdb)),
+                item.queryresidues, item.targetresidues, queryChains.map(c => c.chain))
+            if (!chains) {
+                console.warn(`${sent.name}: chains ${names.join(', ') || '(none)'} of its motif are not all in the structure, so it is sent whole`)
+                return sent
+            }
+            return caTrace(chains, sent.name)
+        },
+        // The query's motif chains, as CA traces like the hits'.
+        async getQueryToSend(selection) {
+            const chains = await this.queryChainList()
+            if (!chains) {
+                return null
+            }
+            const picked = queryMotifChains(chains, selection.map(info => this.hitOf(info)?.queryresidues))
+            if (picked.length === 0) {
+                return null
+            }
+            const { pdb, name } = caTrace(picked, 'query')
+            return { blob: new Blob([pdb], {type: "text/plain"}), name: ensureStructureExtension(name, pdb) }
+        },
         resetProperties() {
             this.ticket = this.$route.params.ticket;
             this.error = "";
             this.hits = null;
             this.queryPdb = null;
+            this.queryChains = null;
             this.selectedDatabases = 0;
             // this.tableMode = 0;
             // this.selectedTaxId = 0;

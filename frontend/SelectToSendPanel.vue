@@ -162,6 +162,11 @@ export default {
             type: Function,
             default: async () => {}
         },
+        // The query sent with a selection, as {blob, name}; null falls back to queryToSend.
+        getQueryToSend: {
+            type: Function,
+            default: null
+        },
         batchSize: {
             type: Number,
             default: 256,
@@ -278,7 +283,8 @@ export default {
 
             try {
                 const signal = this.cancelCtl.signal
-                const settled = await inBatches(this.getMultipleSelectionInfo(), this.batchSize, async (i, s) => await this.getMockPdb(i, s), signal)
+                const selection = this.getMultipleSelectionInfo()
+                const settled = await inBatches(selection, this.batchSize, async (i, s) => await this.getMockPdb(i, s), signal)
                 settled.filter(r => r.status == 'rejected').map(r => console.warn(r.reason))
                 const values = settled.filter(r => r.status == "fulfilled" && !(!r.value?.pdb)).map(r => {
                     return {text: normalizePdb(r.value?.pdb), name: r.value?.name};
@@ -286,7 +292,8 @@ export default {
                 // const failed = settled.filter(r => r.status == "fulfilled" && !r.value?.pdb).map(r=> r.value?.name)
                 await saveAsChunk(values, this.chunkSize, signal)
                 if (includeQuery) {
-                    const query = await this.queryToSend()
+                    const query = (this.getQueryToSend && await this.getQueryToSend(selection))
+                        || await this.queryToSend()
                     await localDb.setItem("msa.query.forwarded_query", query.blob)
                     await localDb.setItem("msa.query.forwarded_query_name", query.name)
                 }
