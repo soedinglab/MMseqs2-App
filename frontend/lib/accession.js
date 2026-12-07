@@ -43,7 +43,7 @@ export function fetchAccession(accession, source) {
                 .then(text => resolve({ name: upper + '.cif', text }))
                 .catch(fail);
         } else if (source === 'BFVD') {
-            getText('https://bfvd.steineggerlab.workers.dev/pdb/' + upper + '.pdb')
+            getText('https://bfvd.mmseqs.org/pdb/' + upper + '.pdb')
                 .then(text => resolve({ name: upper + '.pdb', text }))
                 .catch(fail);
         } else if (source === 'AlphaFill') {
