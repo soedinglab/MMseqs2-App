@@ -42,11 +42,15 @@ function isCif(text) {
     return head.startsWith('data_') || head.startsWith('#') || head.includes('_atom_site.');
 }
 
-// molstar reads PDB by fixed column and mis-reads a shifted line without raising
+const PDB_COORDINATE = /^ *-?\d+\.\d{3}$/;
+
+// molstar reads PDB by fixed column and mis-reads a shifted line without raising. A B-factor of 100
+// or more also fills column 61, so a line whose coordinates read in place is not shifted.
 function repairAtomLine(line) {
     if (!line.startsWith('ATOM')) return line;
     let out = line;
-    if (out.length > 60 && out[60] !== ' ') out = out.slice(0, 30) + out.slice(31);
+    const inPlace = [30, 38, 46].every(i => PDB_COORDINATE.test(out.slice(i, i + 8)));
+    if (out.length > 60 && out[60] !== ' ' && !inPlace) out = out.slice(0, 30) + out.slice(31);
     if (out.length > 20 && out[20] !== ' ') out = out.slice(0, 17) + out.slice(18);
     return out;
 }
