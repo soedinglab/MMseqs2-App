@@ -192,7 +192,7 @@ import StructureViewerMotif from './StructureViewerMotif.vue';
 // import SankeyDiagram from './SankeyDiagram.vue';
 import { debounce } from './lib/debounce.js';
 import { normalizeId, splitId } from './lib/hitId.js';
-import { motifChainsOf, queryMotifChains } from './lib/motifChains.js';
+import { bestHitPerTarget, motifChainsOf, queryMotifChains } from './lib/motifChains.js';
 import { buildCaTrace } from './lib/pdbAssembly.js';
 import { ensureStructureExtension, listChains, normalizePdb } from './lib/structureText.js';
 
@@ -615,16 +615,13 @@ export default {
                 return
             }
             
-            const arr = []
-            for (const e of this.selectedSets) {
-                let [ db, idx ] = e.split('#')
-                idx = Number(idx)
-                arr.push(
-                    {db: this.hits.results[db].db, idx}
-                )
-            }
-
-            return arr
+            const infos = [...this.selectedSets].map(e => {
+                const [ db, idx ] = e.split('#')
+                return {db: this.hits.results[db].db, idx: Number(idx)}
+            })
+            // A multiple selection goes to FoldMason, which gets one hit per target.
+            const kept = bestHitPerTarget(infos, info => this.hitOf(info))
+            return infos.filter(info => kept.get(info) === info)
         },
         hitOf(info) {
             return this.hits.results[this.dbToIdx[info.db]]?.alignments?.[info.idx]?.[0]

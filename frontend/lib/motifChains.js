@@ -42,3 +42,15 @@ export function queryMotifChains(queryChains, queryResidueLists) {
         ? motifChainOrder(list, '', names).query : [])));
     return queryChains.filter(c => used.has(c.chain));
 }
+
+// Maps each item to the one kept for its target in any database: the highest IDF score.
+export function bestHitPerTarget(items, hitOf = item => item) {
+    const best = new Map();
+    for (const item of items) {
+        const target = hitOf(item)?.target;
+        if (target == null) continue;
+        const kept = best.get(target);
+        if (!kept || Number(hitOf(item).idfscore) > Number(hitOf(kept).idfscore)) best.set(target, item);
+    }
+    return new Map(items.map(item => [item, best.get(hitOf(item)?.target) ?? item]));
+}
