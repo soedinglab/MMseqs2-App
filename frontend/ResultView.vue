@@ -190,11 +190,12 @@ import ResultSankeyMixin from './ResultSankeyMixin.vue';
 import AllAtomPredictMixin from './AllAtomPredictMixin.vue';
 import NavigationButton from './NavigationButton.vue';
 
-import { mockPDB, mergePdbs, concatenatePdbs,
-    getChainName, getAccession,
-    encodeMultimer} from './Utilities';
+import { mergePdbs, concatenatePdbs,
+    getAccession} from './Utilities';
 
 import { debounce } from './lib/debounce';
+import { buildCaTrace } from './lib/pdbAssembly.js';
+import { targetChain } from './lib/targetName.js';
 import { normalizeId, splitId } from './lib/hitId.js';
 
 import ResultFoldseekDB from './ResultFoldseekDB.vue';
@@ -532,38 +533,20 @@ export default {
                 }
                 dataArr = response.data
             }
-            const arr = []
-            let name = getAccession(dataArr[0].target)
-            let chainset = "_"
-
-            for (let data of dataArr) {
-                if (signal?.aborted) { 
-                    throw new DOMException('Aborted', 'AbortError') 
-                }
-                const chain = getChainName(data.target)
-                chainset += chain
-                const tCa = data.tCa
-                const tSeq = data.tSeq
-                const pdb = mockPDB(tCa, tSeq, chain)
-                // const mock = mockPDB(tCa, tSeq, chain)
-                // const pdb = await pulchra(mock)
-                arr.push({pdb, chain})
+            if (signal?.aborted) {
+                throw new DOMException('Aborted', 'AbortError')
             }
-            let out = ""
-            if (arr.length > 1) {
-                if (combine === 'merge') {
-                    out = mergePdbs(arr)
-                    name += chainset
-                } else {
-                    const result = encodeMultimer(arr)
-                    out = result.pdb
-                    name += chainset
-                    name += result.suffix
-                }
-            } else {
-                out = arr[0].pdb
+            const name = getAccession(dataArr[0].target)
+            // Whole chain names, such as A-2, each get an id of their own.
+            const trace = buildCaTrace(dataArr.map(data => ({ chain: targetChain(data.target), ca: data.tCa, seq: data.tSeq })))
+            if (trace.parts.length < 2) {
+                return { pdb: trace.pdb, isMultimer: false, name }
             }
-            return { pdb: out, isMultimer: arr.length > 1, name: name}
+            const chainset = "_" + trace.ids.join("")
+            if (combine === 'merge') {
+                return { pdb: mergePdbs(trace.parts), isMultimer: true, name: name + chainset }
+            }
+            return { pdb: trace.pdb, isMultimer: true, name: name + chainset + trace.suffix }
         },
         async getMultimerPdb (info, signal) {
             return await this.getMockPdb(info, signal, { combine: 'merge' })

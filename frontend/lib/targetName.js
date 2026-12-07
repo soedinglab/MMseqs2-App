@@ -46,3 +46,13 @@ export const getAccession = (name) => {
   let pos = name.lastIndexOf("_");
   return pos != -1 ? name.substring(0, pos) : name;
 };
+
+// The whole chain name, `A-2` for an assembly copy, where getChainName keeps its first letter.
+export const targetChain = (target) => {
+  const name = String(target ?? "").split(" ")[0];
+  // AlphaFold DB model names end in a version rather than a chain.
+  if (/_v[0-9]+$/.test(name)) return "A";
+  const cut = name.lastIndexOf("_");
+  const chain = cut === -1 ? "" : name.slice(cut + 1);
+  return chain === "" || /^[0-9]/.test(chain) ? "A" : chain;
+};

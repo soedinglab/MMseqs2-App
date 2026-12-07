@@ -229,6 +229,34 @@ export function encodeMultimer(chainPdbs /* [{pdb, chain}] */) {
   };
 }
 
+// A PDB line has one column for the chain id, and encodeMultimer's suffix splits on '-' and '_'.
+const PDB_CHAIN_IDS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+// `renamed` maps each new id to the name it replaced.
+export function pdbChainIds(names) {
+  if (names.length > PDB_CHAIN_IDS.length) {
+    const err = new Error(`${names.length} chains are more than a PDB file can name`);
+    err.code = "INVALID_INPUT";
+    throw err;
+  }
+  const keeps = names.map(
+    (name, i) => name?.length === 1 && PDB_CHAIN_IDS.includes(name) && names.indexOf(name) === i,
+  );
+  const taken = new Set(names.filter((_, i) => keeps[i]));
+  const free = [...PDB_CHAIN_IDS].filter((id) => !taken.has(id));
+  const ids = names.map((name, i) => (keeps[i] ? name : free.shift()));
+  const pairs = ids.map((id, i) => [id, names[i]]).filter(([id, name]) => id !== name);
+  return { ids, renamed: pairs.length ? Object.fromEntries(pairs) : null };
+}
+
+// CA traces under distinct chain ids; two or more chains are also encoded as one multimer.
+export function buildCaTrace(chains /* [{chain, ca, seq}] */) {
+  const { ids, renamed } = pdbChainIds(chains.map((c) => c.chain));
+  const parts = chains.map((c, i) => ({ pdb: mockPDB(c.ca, c.seq ?? "", ids[i]), chain: ids[i] }));
+  if (parts.length < 2) return { parts, ids, renamed, pdb: parts[0]?.pdb ?? "", suffix: "" };
+  return { parts, ids, renamed, ...encodeMultimer(parts) };
+}
+
 /**
  *
  * @param {*} pdb : Ca only pdb file merged by encodeMultimer()
