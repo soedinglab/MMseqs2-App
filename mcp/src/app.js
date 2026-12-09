@@ -5,6 +5,7 @@ import { createArtifactStore, serverNamespaceFor } from './export/artifacts.js';
 import { DEFAULT_RESULT_TTL_SECONDS } from './local/gc.js';
 import { DEFAULT_INPUT_TTL_SECONDS, sharedPaths } from './local/inputs.js';
 import { createBackendClient } from './backend.js';
+import { loadAnalysis } from './analysis/catalog.js';
 
 export function createApp({
     baseUrl,
@@ -17,6 +18,7 @@ export function createApp({
     resultTtlSeconds = DEFAULT_RESULT_TTL_SECONDS,
     inputTtlSeconds = DEFAULT_INPUT_TTL_SECONDS,
     artifacts = {},
+    analysis = {},
 } = {}) {
     const backend = createBackendClient({ baseUrl, apiPath, basicAuth });
 
@@ -44,6 +46,7 @@ export function createApp({
         }),
         sharedDirs: shared ? { shared, exportsDir, importsDir } : null,
         exposeLocalPaths: artifacts.exposeLocalPaths !== false,
+        analysis: loadAnalysis(analysis, onWarning),
         resultRowCap,
         resultTtlSeconds,
         inputTtlSeconds,

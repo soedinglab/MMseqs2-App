@@ -81,6 +81,10 @@ export function readConfigFromEnv(env = process.env, { homeDir = os.homedir() } 
                 { fallback: 1800, min: 60, max: 604800 }),
             exposeLocalPaths: boolFromEnv(env, 'MARV_LOCAL_PATHS', true),
         },
+        analysis: {
+            catalogPath: env.MARV_ANALYSIS_CATALOG || null,
+            cli: env.MARV_ANALYSIS_CLI || null,
+        },
     };
 }
 

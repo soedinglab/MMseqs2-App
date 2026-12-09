@@ -18,7 +18,7 @@ export function createTools(ctx, { inputDir = null } = {}) {
         },
 
         ...searchTools(ctx, { inputDir }),
-        ...ticketTools(ctx),
+        ...ticketTools(ctx, { localTransport: !!inputDir }),
         ...selectionTools(ctx),
         sendToTool(ctx),
     ];

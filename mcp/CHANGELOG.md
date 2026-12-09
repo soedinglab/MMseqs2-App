@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MARV_ANALYSIS_CATALOG` names a plugin's analysis catalog, `marv-api/analysis-catalog@1`. With one, `export_result` adds an `analysis` block with the subcommands that fit the result, a command to start from and the skill behind each; `get_result_summary` lists them as `analysisAfterExport` for a finished result; the `export_result` and `get_result_summary` descriptions point to them; and the server sends instructions to use them instead of parsing exported files.
+- `MARV_ANALYSIS_CLI` names that plugin's CLI, so the suggested command carries real paths when the client runs on the same machine.
+
 ## 0.3.0
 
 ### Changed

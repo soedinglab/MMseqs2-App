@@ -14,6 +14,7 @@ import { collectGarbage } from './local/gc.js';
 import { createTools, runTool } from './tools/index.js';
 import { readConfigFromEnv, readTransportFromArgv } from './config.js';
 import { VERSION } from './version.js';
+import { analysisInstructions } from './analysis/catalog.js';
 
 /** Warnings go to stderr: stdout carries the protocol. */
 const warn = message => process.stderr.write(`marv-api: ${message}\n`);
@@ -36,7 +37,10 @@ function createServer(config, transport = { kind: 'stdio' }) {
     });
     const server = new Server(
         { name: 'Marv API', version: VERSION },
-        { capabilities: { tools: {} } },
+        {
+            capabilities: { tools: {} },
+            ...(ctx.analysis ? { instructions: analysisInstructions(ctx.analysis) } : {}),
+        },
     );
 
     server.setRequestHandler(ListToolsRequestSchema, () => ({

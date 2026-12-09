@@ -64,6 +64,13 @@ A failed call returns `{ isError: true, code, error }`, and a check that found p
 FoldMason from a selection also gets the query as its `queryIdx` searched it, one chain or one model of an NMR ensemble; from a FoldDisco selection, each hit's motif chains in the query's order, one hit per target.
 Chains get distinct one-character ids, and `derivedFrom.renamedChains` keeps the names they replaced.
 
+## Analysis catalog
+
+A companion plugin such as claude-in-marv can describe the analyses it runs on exported files in a catalog, `marv-api/analysis-catalog@1`, named by `MARV_ANALYSIS_CATALOG`.
+With one, `export_result` adds an `analysis` block listing the subcommands that fit the result, judged by its tool and the roles of its files, with a command for the first and the plugin skill behind each.
+`get_result_summary` names the subcommands as `analysisAfterExport` for a finished result, the two tools' descriptions point to them, and the server gives the client instructions that do the same.
+The command carries real paths only when `MARV_ANALYSIS_CLI` names the plugin's CLI and the client runs on this machine; otherwise the CLI and the shared folder are placeholders.
+
 ## Shared folder
 
 `MARV_SHARED_DIR`, by default `marv-shared` in the home folder, is shared with the client.
@@ -84,6 +91,8 @@ A path must stay inside `imports/` once symlinks are resolved.
 | `MARV_API_PATH` | `/api` | for a deployment behind a path prefix |
 | `MARV_BASIC_AUTH_USER`, `MARV_BASIC_AUTH_PASS` | — | HTTP basic auth, if the deployment wants it |
 | `MARV_RESULT_ROW_CAP` | unset | overrides the assumed per-database hit cap |
+| `MARV_ANALYSIS_CATALOG` | unset | a plugin's [analysis catalog](#analysis-catalog) |
+| `MARV_ANALYSIS_CLI` | unset | the path of that plugin's analysis CLI on this machine |
 
 | option | |
 |---|---|
@@ -103,6 +112,7 @@ A path must stay inside `imports/` once symlinks are resolved.
 | `src/selections/` | saved hit and column selections |
 | `src/submit/` | building and submitting queries |
 | `src/export/` | result files in the shared folder |
+| `src/analysis/` | the analyses a plugin's catalog suggests for an export |
 | `src/local/` | the state directory, shared inputs and cleanup |
 | `src/shared/` | helpers; `web.js` imports what the server shares with the web app's `frontend/lib` |
 | `scripts/` | the bundles |
