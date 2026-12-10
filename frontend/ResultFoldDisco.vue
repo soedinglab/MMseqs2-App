@@ -655,15 +655,16 @@ export default {
             }
             return this.queryChains
         },
-        // FoldMason gets a hit's motif chains.
+        // FoldMason gets a multi-chain hit's motif chains, and a single-chain hit as it is.
         async getMotifChainsPdb(info, signal) {
             const sent = await this.getPdbToSend(info, signal)
+            const structureChains = await listChains(normalizePdb(sent.pdb))
             const queryChains = await this.queryChainList()
-            if (!queryChains) {
+            if (structureChains.length < 2 || !queryChains) {
                 return sent
             }
             const item = this.hitOf(info)
-            const { chains, names } = motifChainsOf(await listChains(normalizePdb(sent.pdb)),
+            const { chains, names } = motifChainsOf(structureChains,
                 item.queryresidues, item.targetresidues, queryChains.map(c => c.chain))
             if (!chains) {
                 console.warn(`${sent.name}: chains ${names.join(', ') || '(none)'} of its motif are not all in the structure, so it is sent whole`)
@@ -671,10 +672,10 @@ export default {
             }
             return caTrace(chains, sent.name)
         },
-        // The query's motif chains, as CA traces like the hits'.
+        // A multi-chain query's motif chains, as CA traces like the hits'; none for a single-chain query, which is sent as it is.
         async getQueryToSend(selection) {
             const chains = await this.queryChainList()
-            if (!chains) {
+            if (!chains || chains.length < 2) {
                 return null
             }
             const picked = queryMotifChains(chains, selection.map(info => this.hitOf(info)?.queryresidues))
