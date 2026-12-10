@@ -1,6 +1,6 @@
 {
   "name": "marv-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Run Steinegger Lab tools, chain them, and produce inspectable result artifacts.",
   "keywords": [
