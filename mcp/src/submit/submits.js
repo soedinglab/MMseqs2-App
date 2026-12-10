@@ -59,8 +59,11 @@ function caTraceStructure(chains, base) {
     return { pdb, suffix, name: `${name}${suffix}`, isMultimer: true, ...renamedChains };
 }
 
+// A multi-chain hit is cut down to its motif chains; null sends the structure as it is.
 async function motifChainsStructure(ctx, spec, queryChains) {
-    const { chains, names } = motifChainsOf(await listChains(spec.text),
+    const structureChains = await listChains(spec.text);
+    if (structureChains.length < 2) return null;
+    const { chains, names } = motifChainsOf(structureChains,
         spec.motifResidues.query, spec.motifResidues.target, queryChains);
     if (!chains) {
         ctx.onWarning?.(`${spec.name}: chains ${names.join(', ') || '(none)'} of its motif are not `
@@ -188,7 +191,9 @@ export async function sendQuery(ctx, query, {
     return recordLineage(ctx, query, ticket, tool, built, { motifSource });
 }
 
+// A multi-chain query is cut down to the chains its hits' motifs use; null sends it as it is.
 function motifQueryFile(set, queryChains) {
+    if (queryChains.length < 2) return null;
     const chains = queryMotifChains(queryChains, set.queries.map(q => q.spec?.motifResidues?.query));
     if (chains.length === 0) return null;
     const built = caTraceStructure(chains, 'query');
@@ -225,7 +230,7 @@ export async function sendQuerySet(ctx, set, {
         if (renamed) renamedChains[file.name] = renamed;
     };
 
-    // A FoldDisco hit keeps only its motif's chains, ordered against the query file's chains.
+    // A multi-chain FoldDisco hit keeps only its motif's chains, ordered against the query file's chains.
     const queryChains = set.tool === 'folddisco' && set.ticket
         ? await ctx.backend.getQueryStructure(set.ticket)
             .then(text => listChains(normalizePdb(text)))

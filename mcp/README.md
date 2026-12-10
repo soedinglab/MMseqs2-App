@@ -61,7 +61,8 @@ Searches return a ticket at once. `taxFilter` takes taxon ids or scientific name
 A failed call returns `{ isError: true, code, error }`, and a check that found problems `{ ok: false, problems }`: test `isError` first, then `ok`.
 
 `send_to` rebuilds the structure for its destination and records the source on the new ticket.
-FoldMason from a selection also gets the query as its `queryIdx` searched it, one chain or one model of an NMR ensemble; from a FoldDisco selection, each hit's motif chains in the query's order, one hit per target.
+FoldMason from a selection also gets the query as its `queryIdx` searched it, one chain or one model of an NMR ensemble.
+From a FoldDisco selection it gets one hit per target; a multi-chain hit or query is cut down to its motif chains, in the query's chain order, and a single-chain one is sent as it is.
 Chains get distinct one-character ids, and `derivedFrom.renamedChains` keeps the names they replaced.
 
 ## Analysis catalog

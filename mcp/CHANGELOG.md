@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `send_to` FoldMason from a FoldDisco selection sends a single-chain hit or query as it is, instead of as a CA trace of its one chain; only a multi-chain one is cut down to its motif chains.
+
 ## 0.4.0
 
 ### Added
