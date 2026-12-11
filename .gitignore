@@ -12,3 +12,4 @@ backend/.cache/
 .vscode/
 
 gfaidx_test/
+mcp/dist/
