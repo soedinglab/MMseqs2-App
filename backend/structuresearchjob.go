@@ -76,7 +76,7 @@ func NewStructureSearchJobRequest(query string, dbs []string, validDbs []Params,
 
 	ids := make([]string, 0, len(validDbs))
 	for _, item := range validDbs {
-		if !item.Rna {
+		if !item.Rna && !item.Motif {
 			ids = append(ids, item.Path)
 		}
 	}
