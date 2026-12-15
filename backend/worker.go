@@ -2134,6 +2134,10 @@ rm -rf -- "${BASE}/tmp"
 						if params.FullHeader || params.Taxonomy {
 							foldseekDb := strings.Replace(dbpath, "_folddisco", "", 1)
 							if fileExists(foldseekDb + ".dbtype") {
+								convertalisDb := foldseekDb
+								if fileExists(foldseekDb + ".idx.dbtype") {
+									convertalisDb = foldseekDb + ".idx"
+								}
 								columns := "bits"
 								if params.FullHeader {
 									columns += ",theader"
@@ -2172,7 +2176,7 @@ printf("%c%c%c%c",5,0,0,0) > db".dbtype"; printf("%c%c%c%c",0,0,0,0) > db"_seq.d
 										config.Paths.Foldseek,
 										"convertalis",
 										filepath.Join(resultBase, "alis_"+database+"_db_seq"),
-										foldseekDb,
+										convertalisDb,
 										filepath.Join(resultBase, "alis_"+database+"_db"),
 										filepath.Join(resultBase, "alis_"+database+".tsv"),
 										"--format-output",
