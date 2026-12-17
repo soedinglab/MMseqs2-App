@@ -84,6 +84,7 @@ export function readConfigFromEnv(env = process.env, { homeDir = os.homedir() } 
         analysis: {
             catalogPath: env.MARV_ANALYSIS_CATALOG || null,
             cli: env.MARV_ANALYSIS_CLI || null,
+            sharedCli: env.MARV_ANALYSIS_SHARED_CLI || null,
         },
     };
 }

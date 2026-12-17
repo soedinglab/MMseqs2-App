@@ -34,8 +34,17 @@ function catalogProblem(catalog) {
     return null;
 }
 
-/** The catalog and CLI path, or null when none is configured or the catalog is unusable. */
-export function loadAnalysis({ catalogPath = null, cli = null } = {}, onWarning = null) {
+// A path inside the shared folder, with forward slashes; null for anything that leaves it.
+function insideShared(value) {
+    const posix = path.posix.normalize(value.replaceAll('\\', '/'));
+    return path.posix.isAbsolute(posix) || posix === '..' || posix.startsWith('../') ? null : posix;
+}
+
+/**
+ * The catalog with the CLI's path on this machine and the path of its copy inside the shared folder,
+ * or null when no catalog is configured or it is unusable.
+ */
+export function loadAnalysis({ catalogPath = null, cli = null, sharedCli = null } = {}, onWarning = null) {
     if (!catalogPath) return null;
     let catalog;
     try {
@@ -50,7 +59,11 @@ export function loadAnalysis({ catalogPath = null, cli = null } = {}, onWarning 
         onWarning?.(`analysis catalog ${catalogPath} is not usable (${problem}); exports suggest no analysis`);
         return null;
     }
-    return { catalog, cli: cli ? path.resolve(cli) : null };
+    const inShared = sharedCli ? insideShared(sharedCli) : null;
+    if (sharedCli && !inShared) {
+        onWarning?.(`analysis CLI copy ${sharedCli} is not a path inside the shared folder; it is ignored`);
+    }
+    return { catalog, cli: cli ? path.resolve(cli) : null, sharedCli: inShared };
 }
 
 const groupOf = name => name.slice(0, name.indexOf('/'));
@@ -81,7 +94,9 @@ const shellWord = value => (SHELL_SAFE.test(value) ? value : `'${value.replaceAl
 /**
  * The subcommands that fit an export, judged by its tool and the roles its files carry, with a
  * command for the first that needs no further flag. Paths are filled in only when the caller runs
- * on this machine with the CLI's path known; otherwise they stay placeholders.
+ * on this machine with the CLI's path known. Elsewhere the command runs the CLI's copy in the shared
+ * folder while that copy exists, and otherwise names the plugin's CLI; the shared folder stays a
+ * placeholder in both.
  */
 export function exportAnalysis(analysis, descriptor, { sharedDir = null, local = false } = {}) {
     if (!descriptor.pathFromMount) return null;
@@ -92,9 +107,12 @@ export function exportAnalysis(analysis, descriptor, { sharedDir = null, local =
 
     const { catalog } = analysis;
     const concrete = local && analysis.cli && sharedDir;
+    const shared = !concrete && analysis.sharedCli && sharedDir
+        && fs.existsSync(path.join(sharedDir, analysis.sharedCli)) ? analysis.sharedCli : null;
     const start = fits.find(entry => entry.needs.length === 0) ?? fits[0];
     const values = {
-        '{cli}': concrete ? shellWord(analysis.cli) : `<${catalog.plugin}>/${catalog.cli}`,
+        '{cli}': concrete ? shellWord(analysis.cli)
+            : shared ? `<shared-root>/${shared}` : `<${catalog.plugin}>/${catalog.cli}`,
         '{group}': groupOf(start.name),
         '{subcommand}': subcommandOf(start.name),
         '{artifact}': concrete
@@ -115,7 +133,11 @@ export function exportAnalysis(analysis, descriptor, { sharedDir = null, local =
         note: concrete
             ? 'Run the command, or the same with another subcommand listed here; the CLI reads the whole ' +
               'artifact directory and refuses an incomplete one. Each skill explains its subcommands.'
-            : `The CLI ships with the ${catalog.plugin} plugin: load the skill listed for a subcommand to ` +
+            : shared
+                ? 'The CLI has a copy in the shared folder beside this export: run the command in a shell ' +
+                  'that mounts that folder, with <shared-root> as that shell sees it (get_shared_dir names ' +
+                  'the folder), so nothing needs staging. Each skill explains its subcommands.'
+                : `The CLI ships with the ${catalog.plugin} plugin: load the skill listed for a subcommand to ` +
               'find it, and stage this artifact first where the plugin runs elsewhere (cloud Cowork), as ' +
               'that skill describes; <shared-root> is the folder holding the staged exports/.',
     };

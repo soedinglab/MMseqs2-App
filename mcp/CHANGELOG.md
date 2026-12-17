@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `MARV_ANALYSIS_SHARED_CLI` names a copy of the plugin's analysis CLI inside the shared folder, relative to it. While the copy exists, the `export_result` command for a client on another machine runs it from `<shared-root>`, so the export is analysed where it is instead of being staged first.
+
 ## 0.4.1
 
 ### Fixed

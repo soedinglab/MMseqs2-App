@@ -71,6 +71,8 @@ A companion plugin such as claude-in-marv can describe the analyses it runs on e
 With one, `export_result` adds an `analysis` block listing the subcommands that fit the result, judged by its tool and the roles of its files, with a command for the first and the plugin skill behind each.
 `get_result_summary` names the subcommands as `analysisAfterExport` for a finished result, the two tools' descriptions point to them, and the server gives the client instructions that do the same.
 The command carries real paths only when `MARV_ANALYSIS_CLI` names the plugin's CLI and the client runs on this machine; otherwise the CLI and the shared folder are placeholders.
+A plugin may also keep a copy of its CLI in the shared folder and name it, relative to that folder, in `MARV_ANALYSIS_SHARED_CLI`.
+While that copy exists, a client elsewhere gets a command that runs it from `<shared-root>`, so a shell that mounts the shared folder runs the analysis on the export where it is, without staging.
 
 ## Shared folder
 
@@ -94,6 +96,7 @@ A path must stay inside `imports/` once symlinks are resolved.
 | `MARV_RESULT_ROW_CAP` | unset | overrides the assumed per-database hit cap |
 | `MARV_ANALYSIS_CATALOG` | unset | a plugin's [analysis catalog](#analysis-catalog) |
 | `MARV_ANALYSIS_CLI` | unset | the path of that plugin's analysis CLI on this machine |
+| `MARV_ANALYSIS_SHARED_CLI` | unset | the path of a copy of that CLI inside the shared folder, relative to it |
 
 | option | |
 |---|---|
