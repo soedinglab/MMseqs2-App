@@ -146,7 +146,7 @@ export default {
             let chains = {}
             this.queryStructure.eachResidue(r => {
                 if (r.hetero != 1 && r.isProtein()) {
-                    let res = [r.chainname, r.resno, threeToOne[r.resname], r.sstruc];
+                    let res = [r.chainname, r.resno, threeToOne[r.resname] || 'X', r.sstruc];
                     if (!(r.chainname in chains)) {
                         chains[r.chainname] = [res];
                     } else {

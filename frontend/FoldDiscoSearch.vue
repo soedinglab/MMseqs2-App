@@ -175,7 +175,7 @@ import Panel from "./Panel.vue";
 import FileButton from "./FileButton.vue";
 import LoadAcessionButton from './LoadAcessionButton.vue';
 import Reference from "./Reference.vue";
-import { debounce, readUploadedText } from './Utilities.js';
+import { debounce, readUploadedText, threeToOne } from './Utilities.js';
 import { AxiosCompressRequest } from './lib/AxiosCompressRequest.js';
 import { convertToQueryUrl } from './lib/convertToQueryUrl';
 import TaxonomyAutocomplete from './TaxonomyAutocomplete.vue';
@@ -200,8 +200,12 @@ function makeStructureFromAtoms(atoms) {
                 resno: atom.resno,
                 resname: atom.resname,
                 record: atom.record,
+                hetero: atom.record === 'HETATM' ? 1 : 0,
                 atoms: [],
                 isPolymer: () => atom.record === 'ATOM',
+                isProtein() {
+                    return this.record === 'ATOM' && (this.resname in threeToOne || this.atoms.some(a => a.atomname === 'CA'));
+                },
                 isWater: () => ['HOH', 'WAT', 'H2O'].includes(atom.resname),
             });
         }
@@ -424,7 +428,7 @@ export default {
             return motifSet.size == 0;
         },
         motifError() {
-            if (this.motif == null || this.motif == '') {
+            if (this.motif == null || this.motif == '' || !this.queryStructure) {
                 return;
             }
             if (!this.isMotifValid) {
