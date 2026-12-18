@@ -11,7 +11,7 @@
             </v-btn>
         </template>
         <v-card class="filter-menu-card">
-            <v-expansion-panels accordion flat>
+            <v-expansion-panels v-if="open" accordion flat>
                 <v-expansion-panel v-for="column in columns" :key="column.key">
                     <v-expansion-panel-header class="py-2">
                         <div class="d-flex align-center" style="min-width: 0;">
@@ -22,7 +22,7 @@
                         </div>
                     </v-expansion-panel-header>
                     <v-expansion-panel-content>
-                        <ResultFilterField v-bind="column.field" @filter="v => $emit('filter', column.key, v)"></ResultFilterField>
+                        <ResultFilterField v-bind="resolvedField(column.field)" @filter="v => $emit('filter', column.key, v)"></ResultFilterField>
                     </v-expansion-panel-content>
                 </v-expansion-panel>
             </v-expansion-panels>
@@ -57,6 +57,12 @@ export default {
     computed: {
         activeCount() {
             return this.columns.filter(column => column.field.value != null).length;
+        },
+    },
+    methods: {
+        resolvedField(field) {
+            const { loadFieldData, ...rest } = field;
+            return loadFieldData ? { ...rest, ...loadFieldData() } : field;
         },
     },
 }

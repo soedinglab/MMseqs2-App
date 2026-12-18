@@ -92,7 +92,7 @@
                         v-if="hits.results.length > 1"
                         >
                         <v-tab>Summary</v-tab>
-                        <v-tab v-for="entry in hits.results" :key="entry.db">{{ entry.db }} ({{ entry.alignments ? Object.values(entry.alignments).length : 0 }})</v-tab>
+                        <v-tab v-for="entry in hits.results" :key="entry.db">{{ entry.db }} ({{ entry.alignmentCount ?? (entry.alignments ? Object.keys(entry.alignments).length : 0) }})</v-tab>
                     </v-tabs>
                     </v-sheet>
                     <TopHits

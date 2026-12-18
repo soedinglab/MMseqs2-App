@@ -272,6 +272,7 @@ export function parseResults(data) {
       }
     }
     result.alignments = grouped;
+    result.alignmentCount = Object.keys(grouped).length;
   }
   return total != 0 && empty / total == 1
     ? { results: [], mode: data.mode }
@@ -461,6 +462,7 @@ export function parseResultsFoldDisco(data) {
       grouped[j].push(item);
     }
     result.alignments = grouped;
+    result.alignmentCount = Object.keys(grouped).length;
     Object.keys(result.queryresidues).forEach(function (key, _) {
       result.queryresidues[key] = Array.from(result.queryresidues[key]);
     });

@@ -27,9 +27,10 @@
                 </v-list-item>
             </v-list>
             <v-divider v-if="sortable"></v-divider>
-            <ResultFilterField ref="field" class="pa-3"
+            <ResultFilterField v-if="open" ref="field" class="pa-3"
                 :label="label" :kind="kind" :value="value" :color="color"
-                :bounds="bounds" :logScale="logScale" :integer="integer" :taxOptions="taxOptions" :choices="choices"
+                :bounds="fieldData.bounds" :logScale="logScale" :integer="integer"
+                :taxOptions="fieldData.taxOptions" :choices="fieldData.choices"
                 @filter="v => $emit('filter', v)"
             ></ResultFilterField>
         </v-card>
@@ -58,6 +59,7 @@ export default {
         integer: { type: Boolean, default: false },
         taxOptions: { type: Array, default: null },
         choices: { type: Array, default: null },
+        loadFieldData: { type: Function, default: null },
     },
     data() {
         return {
@@ -66,6 +68,12 @@ export default {
         }
     },
     computed: {
+        fieldData() {
+            if (!this.open) return {};
+            return this.loadFieldData
+                ? this.loadFieldData()
+                : { bounds: this.bounds, taxOptions: this.taxOptions, choices: this.choices };
+        },
         sortIcon() {
             const order = this.sortSelected ? this.sortOrder : this.defaultSortOrder;
             return order < 0 ? this.$MDI.ChevronDown : this.$MDI.ChevronUp;

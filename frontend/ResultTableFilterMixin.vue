@@ -107,17 +107,22 @@ export default {
         formatFilter(key) {
             return formatFilterValue(key, this.filters[key], isLogScale(key, this.mode))
         },
+        filterFieldData(key) {
+            return {
+                bounds: filterKind(key) == 'range' ? (this.rangeBoundsByKey[key] ?? null) : null,
+                taxOptions: key == 'tax' ? this.taxOptions : null,
+                choices: filterKind(key) == 'choice' ? choiceValues(this.filterGroups, key) : null,
+            }
+        },
         filterFieldProps(key) {
             return {
                 label: this.columnLabels[key],
                 kind: filterKind(key),
                 value: this.filters[key] ?? null,
                 color: this.entry.color,
-                bounds: this.rangeBoundsByKey[key] ?? null,
                 logScale: isLogScale(key, this.mode),
                 integer: isIntegerScale(key),
-                taxOptions: key == 'tax' ? this.taxOptions : null,
-                choices: filterKind(key) == 'choice' ? choiceValues(this.filterGroups, key) : null,
+                loadFieldData: () => this.filterFieldData(key),
             }
         },
         columnMenuProps(key) {
