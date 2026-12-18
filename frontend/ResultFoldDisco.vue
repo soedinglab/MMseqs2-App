@@ -100,18 +100,18 @@
                         :queryPdb="queryPdb"
                         @jumpTo="i => selectedDatabases = i+1"
                     />
-                    <keep-alive>
-                        <Top100Folddisco
-                            v-if="hits && hits.results && hits.results.length > 1 && selectedDatabases == 0"
-                            ref="top100" :hits="hits" :alignment="alignment" :selectedStates="selectedStates"
-                            :selectedCounts="selectedCounts" :selectUpperbound="selectUpperbound"
-                            @showAlignment="(o, db, e) => showAlignment(o, db, e)"
-                            @toggleSelection="(db, i, v) => handleToggleSelection(db, i, v)"
-                            @bulkToggle="(a, v) => handleBulkToggleFromTop100(a, v)"
-                            @forwardDropdown="(e, h) => forwardDropdown(e, h)"
-                            @clearAll="clearAllEntries" @jumpTo="i => selectedDatabases = i+1"
-                        />
-                    </keep-alive>
+                    <Top100Folddisco
+                        v-if="hits && hits.results && hits.results.length > 1 && selectedDatabases == 0"
+                        ref="top100" :hits="hits" :alignment="alignment" :selectedStates="selectedStates"
+                        :selectedCounts="selectedCounts" :selectUpperbound="selectUpperbound"
+                        :tableState="tableStates['__top100__']"
+                        @update:tableState="(state) => $set(tableStates, '__top100__', state)"
+                        @showAlignment="(o, db, e) => showAlignment(o, db, e)"
+                        @toggleSelection="(db, i, v) => handleToggleSelection(db, i, v)"
+                        @bulkToggle="(a, v) => handleBulkToggleFromTop100(a, v)"
+                        @forwardDropdown="(e, h) => forwardDropdown(e, h)"
+                        @clearAll="clearAllEntries" @jumpTo="i => selectedDatabases = i+1"
+                    />
                     <ResultFoldDiscoDB v-for="(entry, entryidx) in hits.results" :key="entry.db"
                         :ref="'dbComponent' + entryidx"
                         v-if="(entryidx + 1) == selectedDatabases"
@@ -182,7 +182,7 @@
 </template>
 
 <script>
-import { download, parseResultsFoldDisco, dateTime, getAccession, sleep } from './Utilities.js';
+import { download, parseResultsFoldDisco, freezeDeep, dateTime, getAccession, sleep } from './Utilities.js';
 import ResultMixin from './ResultMixin.vue';
 import Panel from './Panel.vue';
 // import AlignmentPanel from './AlignmentPanel.vue';
@@ -419,7 +419,6 @@ export default {
                 }
             },
             immediate: false,
-            deep: true
         },
     },
     methods: {
@@ -481,9 +480,9 @@ export default {
                 this.alignment = null;
                 this.targetPdb = null;
                 this.$nextTick(async () => {
-                    item.db = db;
-                    this.alignment = item;
-                    this.targetPdb = await this.getTargetPdb(item, db);
+                    const entry = item.db === db ? item : Object.freeze({ ...item, db });
+                    this.alignment = entry;
+                    this.targetPdb = await this.getTargetPdb(entry, db);
                     this.activeTarget = event.target.closest('.alignment-action');
                     this.alnBoxOffset = getAbsOffsetTop(this.activeTarget) + this.activeTarget.offsetHeight;
                 });
@@ -524,6 +523,7 @@ export default {
         },
         closeAlignment() {
             this.alignment = null;
+            this.targetPdb = null;
             this.activeTarget = null;
         },
         handleAlignmentBoxResize: debounce(function() {
@@ -706,6 +706,7 @@ export default {
                     let localData = this.$root.userData;
                     hits = localData[this.$route.params.entry];
                 } else {
+                    this.$root.userData = null;
                     const response = await this.$axios.get("api/result/folddisco/" + this.ticket); //Rachel: recover
                     // const response = await this.$axios.get("api/result/folddisco/" + this.ticket, {
                     //     headers: {
@@ -721,7 +722,8 @@ export default {
                         throw new Error("No hits found");
                     }
                 }
-                this.hits = hits;
+                this.setColorScheme(hits);
+                this.hits = freezeDeep(hits);
             } catch {
                 this.error = "Failed";
                 this.hits = null;

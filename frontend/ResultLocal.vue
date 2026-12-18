@@ -24,7 +24,7 @@
 </template>
 
 <script>
-import { parseResultsList, download, dateTime } from './Utilities.js';
+import { parseResultsList, freezeDeep, download, dateTime } from './Utilities.js';
 import ResultMixin from './ResultMixin.vue';
 import ResultView from './ResultView.vue';
 import Local from './Local.vue';
@@ -89,7 +89,11 @@ export default {
         },
         fetchData(data) {
             this.resetProperties();
-            this.hits = parseResultsList(data);
+            const parsed = parseResultsList(data);
+            for (const entry of parsed) {
+                this.setColorScheme(entry);
+            }
+            this.hits = freezeDeep(parsed);
         }
     }
 };

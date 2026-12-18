@@ -56,7 +56,7 @@ export default {
                 entries: this.entries,
                 selection: this.selection.slice(),
                 reference: this.reference,
-                mask: Array.from(this.mask || []),
+                mask: this.mask || [],
                 selectedColumns: this.selectedColumns.slice(),
                 previewColumn: this.previewColumn,
                 previewStructureIndex: this.previewStructureIndex >= 0

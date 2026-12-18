@@ -18,7 +18,8 @@
 </template>
 
 <script>
-import { dateTime, download, tryFixName } from './Utilities.js';
+import { dateTime, download, freezeDeep, tryFixName } from './Utilities.js';
+import { entryChainMap } from './lib/alignmentColumns.js';
 import MSA from './MSA.vue';
 import Local from './Local.vue';
 
@@ -58,13 +59,18 @@ export default {
         handleUploadData(data) {
             this.clearData();
             this.key = dateTime();  // TODO better uid for uploaded data
-            this.entries = data.entries;
-            this.scores = data.scores;
-            this.statistics = data.statistics;
-            this.tree = data.tree;
-            this.entries.forEach(entry => {
+            for (const entry of data.entries || []) {
+                if (!entry || entry.offsets || Object.isFrozen(entry)) continue;
+                if (/-_-_-_/.test(entry.name)) {
+                    entry.suffix = entry.name.split("-_-_-_")[1];
+                }
+                Object.assign(entry, entryChainMap(entry.aa, entry.suffix));
                 entry.name = tryFixName(entry.name);
-            });
+            }
+            this.entries = freezeDeep(data.entries);
+            this.scores = freezeDeep(data.scores);
+            this.statistics = freezeDeep(data.statistics);
+            this.tree = data.tree;
         },
         handleDownloadData() {
             if (!this.entries) {

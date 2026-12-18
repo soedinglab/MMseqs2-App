@@ -19,15 +19,17 @@ export default {
     name: "StructureViewerThumbnail",
     data() {
         return {
-            plugin: null,
-            sceneState: {},
             thumbnailRendered: false,
-            renderScheduled: false,
             isActive: false,
-            destroyed: false,
             isSpinning: false,
-            operationQueue: Promise.resolve(),
         };
+    },
+    beforeCreate() {
+        this.plugin = null;
+        this.sceneState = {};
+        this.renderScheduled = false;
+        this.destroyed = false;
+        this.operationQueue = Promise.resolve();
     },
     props: {
         thumbnailItem: { type: Object, default: null },
@@ -59,8 +61,10 @@ export default {
         },
     },
     methods: {
-        async initPlugin() {
+        async ensurePlugin() {
+            if (this.plugin || this.destroyed) return this.plugin;
             await this.$nextTick();
+            if (this.plugin || this.destroyed || !this.$refs.canvas || !this.$refs.viewport) return this.plugin;
 
             this.plugin = await createStructurePlugin(this.$refs.canvas, this.$refs.viewport, {
                 renderer: {
@@ -68,6 +72,20 @@ export default {
                 },
             });
             this.resizeTo(this.thumbWidth, this.thumbHeight);
+            return this.plugin;
+        },
+
+        async disposePlugin() {
+            const plugin = this.plugin;
+            this.plugin = null;
+            this.sceneState = {};
+            if (!plugin) return;
+            try {
+                await plugin.clear();
+            } catch (e) {
+                // Ignore teardown errors when plugin state is partially disposed.
+            }
+            plugin.dispose?.({ doNotForceWebGLContextLoss: true });
         },
 
         resizeTo(width, height) {
@@ -211,8 +229,7 @@ export default {
         },
 
         canRender() {
-            return Boolean(this.plugin)
-                && !this.destroyed
+            return !this.destroyed
                 && !this.isActive
                 && !document.hidden
                 && Boolean(this.thumbnailItem)
@@ -246,6 +263,8 @@ export default {
             this.enqueueOperation(async () => {
                 if (!this.canRender() || this.thumbnailRendered) return;
                 try {
+                    await this.ensurePlugin();
+                    if (!this.canRender() || !this.plugin) return;
                     const rendered = await this.renderScene();
                     if (!this.canRender()) return; // hidden or taken over mid-render, retry later
                     if (rendered) {
@@ -256,16 +275,20 @@ export default {
                     console.warn('Mol* thumbnail generation failed', e);
                     this.thumbnailRendered = true;
                 } finally {
-                    await this.clearPlugin();
+                    if (!this.isActive) {
+                        await this.disposePlugin();
+                    } else {
+                        await this.clearPlugin();
+                    }
                 }
             });
             await this.operationQueue;
         },
 
         async setActiveViewer(targetEl) {
-            if (!this.plugin) return;
+            if (this.destroyed) return;
             this.enqueueOperation(async () => {
-                if (this.isActive) return;
+                if (this.isActive || this.destroyed) return;
                 this.stopActiveViewerInteraction();
                 await this.mountActiveViewer(targetEl);
             });
@@ -273,11 +296,17 @@ export default {
         },
 
         async mountActiveViewer(targetEl) {
-            if (!this.plugin || this.destroyed) return;
+            if (this.destroyed) return;
             this.isActive = true;
             this.moveViewportTo(targetEl, '100%', '100%');
 
             try {
+                await this.ensurePlugin();
+                if (this.destroyed || !this.plugin) {
+                    await this.restoreOffscreenViewer();
+                    return;
+                }
+                this.resizeTo('100%', '100%');
                 const rendered = await this.renderScene();
                 if (!rendered || this.destroyed || !this.plugin) {
                     await this.restoreOffscreenViewer();
@@ -295,7 +324,7 @@ export default {
         async restoreOffscreenViewer() {
             if (!this.isActive) return;
             this.stopActiveViewerInteraction();
-            await this.clearPlugin();
+            await this.disposePlugin();
             this.restoreThumbnailViewport();
             this.isActive = false;
             this.$emit('spin-change', false);
@@ -303,7 +332,7 @@ export default {
         },
 
         clearActiveViewer() {
-            if (!this.isActive || !this.plugin) return;
+            if (!this.isActive) return;
             this.enqueueOperation(() => this.restoreOffscreenViewer());
         },
 
@@ -343,8 +372,7 @@ export default {
             }
         },
     },
-    async mounted() {
-        await this.initPlugin();
+    mounted() {
         document.addEventListener('visibilitychange', this.handleVisibilityChange);
         this.scheduleRender();
     },
@@ -354,13 +382,10 @@ export default {
         this.$refs.canvas?.removeEventListener('pointerdown', this.handlePointerInteraction);
         try {
             await this.operationQueue;
-            await this.clearPlugin();
         } catch (e) {
             // Teardown should continue if an in-flight thumbnail render failed.
         }
-        const plugin = this.plugin;
-        this.plugin = null;
-        plugin?.dispose?.({ doNotForceWebGLContextLoss: true });
+        await this.disposePlugin();
     },
 };
 </script>

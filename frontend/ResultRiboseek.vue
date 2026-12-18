@@ -146,7 +146,7 @@ import TopHitsRiboseek from './TopHitsRiboseek.vue';
 import RnaAlignmentPanel from './RnaAlignmentPanel.vue';
 import colorScale from './lib/ColorScale';
 import { rgb2hsl } from './lib/ColorSpace';
-import { parseResultsRiboseek, download, dateTime, getAbsOffsetTop } from './Utilities.js';
+import { parseResultsRiboseek, freezeDeep, download, dateTime, getAbsOffsetTop } from './Utilities.js';
 import { debounce } from './lib/debounce';
 
 function lerp(v0, v1, t) {
@@ -224,22 +224,19 @@ export default {
                 return null;
             }
             const all = [];
-            this.hits.results.forEach((result, dbIdx) => {
+            this.hits.results.forEach((result) => {
                 for (const hit of (result.alignments || [])) {
-                    hit.dbIdx = dbIdx;
-                    hit.dbName = result.db;
-                    hit.dbColor = result.color;
                     all.push(hit);
                 }
             });
             all.sort((a, b) => b.score - a.score);
-            return {
+            return Object.freeze({
                 db: "Top 100",
                 color: this.hits.results[0].color,
                 hasDescription: this.hits.results.some(r => r.hasDescription),
                 hasTaxonomy: this.hits.results.some(r => r.hasTaxonomy),
-                alignments: all.slice(0, 100),
-            };
+                alignments: Object.freeze(all.slice(0, 100)),
+            });
         },
         queryName() {
             if (!this.query || !this.query.header) {
@@ -273,14 +270,16 @@ export default {
                 if (this.ticket.startsWith('user-')) {
                     hits = this.$root.userData[this.$route.params.entry];
                 } else {
+                    this.$root.userData = null;
                     const response = await this.$axios.get(
                         "api/result/" + this.ticket + '/' + this.$route.params.entry);
                     hits = parseResultsRiboseek(response.data);
                 }
-                this.query = hits.query
-                    || (hits.queries && hits.queries.length > 0 ? hits.queries[0] : null);
-                this.hits = hits;
-                this.setColorScheme();
+                this.setColorScheme(hits);
+                const frozen = freezeDeep(hits);
+                this.query = frozen.query
+                    || (frozen.queries && frozen.queries.length > 0 ? frozen.queries[0] : null);
+                this.hits = frozen;
                 this.$nextTick(() => setTimeout(() => this.updateScrollOffsetArr(), 0));
             } catch (error) {
                 this.error = "Failed";
@@ -312,12 +311,16 @@ export default {
             await getPage();
             download(all, `Riboseek_${dateTime()}.json`);
         },
-        setColorScheme() {
-            if (!this.hits || !this.hits.results) {
+        setColorScheme(target = null) {
+            const source = target || this.hits;
+            if (!source || !source.results) {
                 return;
             }
             const color = colorScale();
-            for (const result of this.hits.results) {
+            source.results.forEach((result, dbIdx) => {
+                if (Object.isFrozen(result)) {
+                    return;
+                }
                 result.color = color(result.db ? result.db : 0);
                 const colorHsl = rgb2hsl(result.color);
                 let maxScore = Number.MIN_VALUE;
@@ -330,8 +333,11 @@ export default {
                     const r = lerp(minScore / maxScore, 1, alignment.score / maxScore);
                     const luminosity = clamp(colorHsl[2] * Math.pow(0.55, -(1 - r)), 0.1, 0.9);
                     alignment.color = `hsl(${colorHsl[0]}, ${colorHsl[1] * 100}%, ${luminosity * 100}%)`;
+                    alignment.dbIdx = dbIdx;
+                    alignment.dbName = result.db;
+                    alignment.dbColor = result.color;
                 }
-            }
+            });
         },
         showAlignment(item, event) {
             if (this.alignment === item) {

@@ -1,6 +1,7 @@
 // Column filters for the result tables. A filter holds for a group when any chain satisfies it.
 
 import { expandDescendants } from './taxonomyFilter.js';
+import { freezeDeep } from './parseResults.js';
 
 // FoldDisco shows `targetname`, the cleaned-up form of `target`.
 const TEXT_FIELD = { target: ['target', 'targetname'], desc: ['description'] };
@@ -90,14 +91,14 @@ export function normalizeRange(lo, hi, bounds) {
 /** Taxa that occur in the hits: the report subtree when present, else the hits' own taxa. */
 export function taxonOptions(report, alignments) {
     if (Array.isArray(report) && report.length > 0) {
-        return report
+        return freezeDeep(report
             .filter(r => Number(r.clade_reads) > 0)
             .map(r => ({
                 text: r.name.trim(),
                 value: String(r.taxon_id),
                 rank: r.rank,
                 count: Number(r.clade_reads),
-            }));
+            })));
     }
     const counts = new Map();
     for (const group of Object.values(alignments || {})) {
@@ -109,7 +110,7 @@ export function taxonOptions(report, alignments) {
             counts.set(id, entry);
         }
     }
-    return [...counts.values()].sort((a, b) => b.count - a.count);
+    return freezeDeep([...counts.values()].sort((a, b) => b.count - a.count));
 }
 
 export function taxFilterFor(report, option) {
@@ -134,7 +135,7 @@ export function mergedTaxonOptions(results) {
             }
         }
     }
-    return [...byId.values()].sort((a, b) => b.count - a.count);
+    return freezeDeep([...byId.values()].sort((a, b) => b.count - a.count));
 }
 
 /** Subtree of `option` expanded in every database report that has it. */

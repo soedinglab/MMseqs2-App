@@ -101,20 +101,20 @@
                         :hits="hits" :mode="isComplex ? 1 : 0" :alignMode="mode" :searchType="searchType"
                         @jumpTo="i => selectedDatabases = i+1" 
                     />
-                    <keep-alive>
-                        <Top100Foldseek
-                            v-if="hits && hits.results && hits.results.length > 1 && selectedDatabases == 0" ref="top100"
-                            :hits="hits" :mode="mode" :isComplex="isComplex" :tableMode="tableMode" :alignment="alignment"
-                            :selectedStates="selectedStates" :selectedCounts="selectedCounts" :selectUpperbound="selectUpperbound"
-                            :searchType="searchType"
-                            @switchTableMode="(n) => switchTableMode(n)" 
-                            @showAlignment="(o, db, e) => showAlignment(o, db, e)"
-                            @toggleSelection="(db, i, v) => handleToggleSelection(db, i, v)"
-                            @bulkToggle="(a, v) => handleBulkToggleFromTop100(a, v)"
-                            @forwardDropdown="(e, h) => forwardDropdown(e, h)"
-                            @jumpTo="i => selectedDatabases = i+1" 
-                        />
-                    </keep-alive>
+                    <Top100Foldseek
+                        v-if="hits && hits.results && hits.results.length > 1 && selectedDatabases == 0" ref="top100"
+                        :hits="hits" :mode="mode" :isComplex="isComplex" :tableMode="tableMode" :alignment="alignment"
+                        :selectedStates="selectedStates" :selectedCounts="selectedCounts" :selectUpperbound="selectUpperbound"
+                        :searchType="searchType"
+                        :tableState="tableStates['__top100__']"
+                        @update:tableState="(state) => $set(tableStates, '__top100__', state)"
+                        @switchTableMode="(n) => switchTableMode(n)" 
+                        @showAlignment="(o, db, e) => showAlignment(o, db, e)"
+                        @toggleSelection="(db, i, v) => handleToggleSelection(db, i, v)"
+                        @bulkToggle="(a, v) => handleBulkToggleFromTop100(a, v)"
+                        @forwardDropdown="(e, h) => forwardDropdown(e, h)"
+                        @jumpTo="i => selectedDatabases = i+1" 
+                    />
                     <ResultFoldseekDB v-for="(entry, entryidx) in hits.results"  :key="entry.db"
                         :ref="'dbComponent' + entryidx"
                         v-if="(entryidx + 1) == selectedDatabases"
@@ -248,7 +248,6 @@ export default {
         this.fetchStructureFileURL = this.fetchStructureFileURL.bind(this)
     },
     mounted() {
-        window.addEventListener("resize", this.handleAlignmentBoxResize, { passive: true });
         if (this.hits && !this.selectedStates && !this.selectedCountPerDb && !this.dbToIdx) {
             const obj = Object.fromEntries(
                 this.hits.results.map(( e, i ) => [i, Object.fromEntries(
@@ -270,9 +269,6 @@ export default {
                 }, 0)
             })
         }
-    },
-    beforeDestroy() {
-        window.removeEventListener("resize", this.handleAlignmentBoxResize);
     },
     watch: {
         hits: {
@@ -304,7 +300,6 @@ export default {
                 }
             },
             immediate: false,
-            deep: true,
         },
     },
     computed: {
@@ -401,8 +396,9 @@ export default {
             } else {
                 this.alignment = null;
                 this.$nextTick(() => {
-                    item.map(item => item.db = db);
-                    this.alignment = item;
+                    this.alignment = item.some(entry => entry.db !== db)
+                        ? Object.freeze(item.map(entry => Object.freeze({ ...entry, db })))
+                        : item;
                 });
             }
         },

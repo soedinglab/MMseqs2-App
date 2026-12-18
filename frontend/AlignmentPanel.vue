@@ -113,6 +113,7 @@ import { foldseekResult } from './molstar/foldseekResult.js';
 import { InterfaceToolbarColors } from './molstar/foldseekInterface.js';
 import { getChainName, prepareFoldseekStructureInput } from './molstar/foldseekData.js'
 import { downloadBlob, exportAlignmentTitle, getResiduePointerOffset, makePositionMap, residueTextOffset } from './alignmentPanelUtils.js';
+import { freezeDeep } from './Utilities.js';
 
 export default {
     components: {
@@ -241,7 +242,7 @@ export default {
                 structureMode: this.structureMode,
             });
 
-            this.foldseekStructureInput = input;
+            this.foldseekStructureInput = freezeDeep(input);
             if (enteringInterfaceMode) {
                 // The first toolbar position is the extracted interface only.
                 this.showQuery = 0;
@@ -404,13 +405,8 @@ export default {
         },
         updateMaps() {
             if (!this.alignments) return
-            this.queryMaps = [];
-            this.targetMaps = [];
-            for (let alignment of this.alignments) {
-                this.queryMaps.push(makePositionMap(alignment.qStartPos, alignment.qAln));
-                this.targetMaps.push(makePositionMap(alignment.dbStartPos, alignment.dbAln));
-            }
-
+            this.queryMaps = Object.freeze(this.alignments.map(a => Object.freeze(makePositionMap(a.qStartPos, a.qAln))));
+            this.targetMaps = Object.freeze(this.alignments.map(a => Object.freeze(makePositionMap(a.dbStartPos, a.dbAln))));
         },
         onResidueSelectStart(event, alnIndex, lineNo, side = 'target') {
             this.isSelecting = true;
@@ -716,23 +712,14 @@ export default {
         }
     },
     watch: {
-        alignments: {
-            deep: true,
-            handler() {
-                this.updateMaps();
-                this.prepareStructureViewer();
-                this.$nextTick(() => this.setObservedContainerWidth(this.resizeTarget()?.clientWidth));
-            },
+        alignments() {
+            this.updateMaps();
+            this.prepareStructureViewer();
+            this.$nextTick(() => this.setObservedContainerWidth(this.resizeTarget()?.clientWidth));
         },
-        hits: {
-            deep: true,
-            handler() {
-                this.prepareStructureViewer();
-            },
+        hits() {
+            this.prepareStructureViewer();
         },
-        'alignment': function() {
-            this.updateMaps()
-        }
     },
     beforeMount() {
         this.adaptiveLineLen = this.lineLen;

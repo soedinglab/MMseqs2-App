@@ -285,7 +285,7 @@
 <script>
 import Ruler from './Ruler.vue';
 import ResultTableFilterMixin from './ResultTableFilterMixin.vue';
-import { defaultSortOrder } from './lib/resultSort.js';
+import { buildSortBucket, defaultSortOrder } from './lib/resultSort.js';
 import { makeGroupPredicate, mergedTaxonOptions, mergedTaxFilterFor } from './lib/resultFilter.js';
 
 const STRING_FIELD = { target: 'target', desc: 'description', tax: 'taxName' };
@@ -296,12 +296,11 @@ export default {
     components: { Ruler },
     data() {
         return {
-            origIndices: [],
+            origIndices: Object.freeze([]),
             sortKey: 'score',
             sortOrder: -1,
-            sortKeyCache: {},
-            idxToDb: {},
-            idxToColor: {},
+            idxToDb: Object.freeze({}),
+            idxToColor: Object.freeze({}),
             toggleSourceIdx: -1,
             toggleTargetValue: true,
             selectedTopEntries: 0,
@@ -458,50 +457,24 @@ export default {
         },
     },
     created() {
-        this.sortKey = this.mode == "lolalign" ? 'eval' : this.sortKey
-        
-        // Initialize sortKeyCache
-        const obj = {}
-        obj['qtm'] = {}
-        obj['ttm'] = {}
-        obj['prob'] = {}
-        obj['seqId'] = {}
-        obj['eval'] = {}
-        obj['score'] = {}
-
-        let idxs = []
-        let alns = {}
+        const origIndices = []
+        const idxToDb = {}
+        const idxToColor = {}
         for (let [db_idx, hit] of Object.entries(this.hits.results)) {
-            alns = hit.alignments
-            idxs = Object.keys(alns)
-
-            // Storing indices
-            const arr = idxs.map(k => db_idx + "#" + k)
-            this.origIndices.push(...arr)
-
-            // Caching values required for sorting
-            if (idxs.length > 0) {
-                obj['prob'][db_idx] = Object.fromEntries(idxs.map(k => [k, Math.max(...alns[k].map(e => e.prob))]))
-                obj['seqId'][db_idx] = Object.fromEntries(idxs.map(k => [k, Math.max(...alns[k].map(e => e.seqId))]))
-                obj['score'][db_idx] = Object.fromEntries(idxs.map(k => [k, Math.max(...alns[k].map(e => e.score))]))
-                const comp = this.mode == 'tmalign' || this.mode == 'lolalign' ? Math.max : Math.min
-                obj['eval'][db_idx] = Object.fromEntries(idxs.map(k => [k, comp(...alns[k].map(e => e.eval))]))
-                
-                if (this.isComplex) {
-                    obj['qtm'][db_idx] = Object.fromEntries(idxs.map(k => [k, Math.max(...alns[k].map(e => e.complexqtm))]))
-                    obj['ttm'][db_idx] = Object.fromEntries(idxs.map(k => [k, Math.max(...alns[k].map(e => e.complexttm))])) 
-                }
+            for (const k of Object.keys(hit.alignments)) {
+                origIndices.push(db_idx + "#" + k)
             }
-            // db name and color caching
-            this.idxToDb[db_idx] = hit.db
-            this.idxToColor[db_idx] = hit.color
+            idxToDb[db_idx] = hit.db
+            idxToColor[db_idx] = hit.color
         }
-        
-        this.sortKeyCache = obj
-        if (this.isComplex) {
-            this.sortKey = 'qtm'
+        this.origIndices = Object.freeze(origIndices)
+        this.idxToDb = Object.freeze(idxToDb)
+        this.idxToColor = Object.freeze(idxToColor)
+
+        if (!this.tableState) {
+            this.sortKey = this.isComplex ? 'qtm' : (this.mode == "lolalign" ? 'eval' : 'score')
+            this.sortOrder = defaultSortOrder(this.sortKey, { mode: this.mode })
         }
-        this.sortOrder = defaultSortOrder(this.sortKey, { mode: this.mode })
     },
     mounted() {
         this.$nextTick(() => {
@@ -607,19 +580,23 @@ export default {
             }
             return 'E-Value';
         },
+        sortBucket() {
+            if (STRING_FIELD[this.sortKey]) return null
+            const opts = { mode: this.mode, isComplex: this.isComplex, tool: 'foldseek' }
+            return Object.freeze(this.hits.results.map(hit => buildSortBucket(hit.alignments, this.sortKey, opts)))
+        },
         comparator() {
             const field = STRING_FIELD[this.sortKey]
             if (field) {
                 return (a, b) => this.sortOrder * String(this.groupOf(a)[0][field] ?? '')
                     .localeCompare(String(this.groupOf(b)[0][field] ?? ''))
             }
-            let sortCache = this.sortKeyCache[this.sortKey]
-            let comp = (a, b) => {
-                let [a_db, a_idx] = a.split("#")
-                let [b_db, b_idx] = b.split("#")
-                return this.sortOrder * ( sortCache[a_db][a_idx] - sortCache[b_db][b_idx])
+            const sortCache = this.sortBucket
+            return (a, b) => {
+                const [a_db, a_idx] = a.split("#")
+                const [b_db, b_idx] = b.split("#")
+                return this.sortOrder * (sortCache[a_db][a_idx] - sortCache[b_db][b_idx])
             }
-            return comp
         },
         sortedIndices() {
             return [...this.filteredIndices].sort(this.comparator).slice(0, 100)

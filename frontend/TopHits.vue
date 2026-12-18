@@ -117,18 +117,18 @@ export default {
                     const firstEntry = minKey < 0 ? null : alignments[minKey]
                     const qTM = this.mode == 1 && minKey >= 0 ? firstEntry[0].complexqtm.toFixed(2) : undefined
                     const tTM = this.mode == 1 && minKey >= 0 ? firstEntry[0].complexttm.toFixed(2) : undefined
-                    if (firstEntry && this.mode == 1) {
-                        for (let entry of firstEntry) {
+                    const topHit = (firstEntry && this.mode == 1)
+                        ? firstEntry.map(entry => {
                             const prefix =
                                 entry.query.lastIndexOf('_') != -1
                                     ? entry.query.substring(entry.query.lastIndexOf('_')+1)
                                     : ''
-                            entry.title = prefix + ' ➔ ' + entry.target
-                        }
-                    }
+                            return Object.freeze({ ...entry, title: prefix + ' ➔ ' + entry.target })
+                        })
+                        : firstEntry
                     return {
                         db, color, hasDescription, hasTaxonomy, qTM, tTM,
-                        topHit: firstEntry
+                        topHit
                     }
             })
 

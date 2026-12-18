@@ -87,7 +87,8 @@
 
 
 <script>
-import { download, downloadBlob, dateTime } from './Utilities.js';
+import { download, downloadBlob, dateTime, freezeDeep, tryFixName } from './Utilities.js';
+import { entryChainMap } from './lib/alignmentColumns.js';
 import makeZip from './lib/zip.js'
 import MSA from './MSA.vue';
 import MSAView from './MSAView.vue';
@@ -130,6 +131,7 @@ export default {
     },
     destroyed () {
         this.$root.$off('downloadJSON');
+        this.$root.$off('downloadMSA');
     },
     watch: {
         '$route': function(to, from) {
@@ -172,13 +174,22 @@ export default {
                 if (this.ticket.startsWith('user-')) {
                     data = this.$root.userData;
                 } else {
+                    this.$root.userData = null;
                     const response = await this.$axios.get("api/result/foldmason/" + this.ticket); // '?format=brief'
                     data = response.data;
                     if (data == null) {
                         throw new Error("No MSA returned");
                     }
                 }
-                this.msaData = data;
+                for (const entry of data.entries || []) {
+                    if (!entry || entry.offsets || Object.isFrozen(entry)) continue;
+                    if (/-_-_-_/.test(entry.name)) {
+                        entry.suffix = entry.name.split("-_-_-_")[1];
+                    }
+                    Object.assign(entry, entryChainMap(entry.aa, entry.suffix));
+                    entry.name = tryFixName(entry.name);
+                }
+                this.msaData = freezeDeep(data);
             } catch {
                 this.error = "Failed";
                 this.msaData = null;

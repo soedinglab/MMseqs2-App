@@ -23,8 +23,6 @@ export default {
 		},
 	},
     data: () => ({
-		unclassifiedNodes: [], // Store unclassified nodes
-		
 		// Data for graph rendering
 		sankeyRankColumns,
 		colors: [
@@ -53,6 +51,19 @@ export default {
 			"#BC7576",
 		],
 	}),
+    beforeCreate() {
+		this.unclassifiedNodes = [];
+	},
+	beforeDestroy() {
+		if (this.$refs.sankeyContainer) {
+			d3.select(this.$refs.sankeyContainer).selectAll("*").remove();
+		}
+		if (this.tooltip) {
+			this.tooltip.remove();
+			this.tooltip = null;
+		}
+		this.unclassifiedNodes = [];
+	},
 	watch: {
 		rawData: {
 			immediate: true,
@@ -369,6 +380,9 @@ export default {
 					highlightLineage(d);
 
 					// Append tooltip to the body
+					if (this.tooltip) {
+						this.tooltip.remove();
+					}
 					const tooltip = d3.select("body")
 						.append("div")
 						.attr("class", "tooltip")
@@ -397,20 +411,26 @@ export default {
 						`);
 
 					// Position the tooltip
+					this.tooltip = tooltip;
 					tooltip
 					.style("left", `${event.pageX + 10}px`)
 					.style("top", `${event.pageY + 10}px`);
 				})
 				.on("mousemove", (event, d) => {
 					// Move the tooltip as the mouse moves
-					d3.select(".tooltip")
-						.style("left", `${event.pageX + 10}px`)
-						.style("top", `${event.pageY + 10}px`);
+					if (this.tooltip) {
+						this.tooltip
+							.style("left", `${event.pageX + 10}px`)
+							.style("top", `${event.pageY + 10}px`);
+					}
 				})
 				.on("mouseout", () => {
 					resetHighlight();
 					// Remove the tooltip when mouse leaves
-					d3.select(".tooltip").remove();
+					if (this.tooltip) {
+						this.tooltip.remove();
+						this.tooltip = null;
+					}
 				})
 				.on("click", (event, d) => {
 					if (this.currentSelectedNodeId === d.id) {
@@ -511,18 +531,6 @@ export default {
 				lastCall = now;
 				return func(...args);
 			};
-		},
-		onResize() {
-			if (this.rawData) {
-				this.drawSankey(this.rawData);
-			}
-		},
-		mounted() {
-			// Listener for screen resizing event
-			window.addEventListener("resize", this.onResize);
-		},
-		beforeUnmount() {
-			window.removeEventListener("resize", this.onResize);
 		},
 	},
 }

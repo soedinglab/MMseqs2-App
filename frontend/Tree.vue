@@ -123,12 +123,14 @@ function calculateTreeDepth(node, currentDepth=0) {
 export default {
     data() {
         return {
-            tree: {},
-            headers: [],
-            resizeObserver: null,
+            tree: Object.freeze({}),
+            headers: Object.freeze([]),
             headerStartX: null,
             isHovering: false
         }
+    },
+    beforeCreate() {
+        this.resizeObserver = null;
     },
     props: {
         newick: { type: String },
@@ -279,13 +281,15 @@ export default {
     },
     mounted() {
         let { tree, headers } = parseNewick(this.newick, this.order)
-        this.tree = tree;
-        this.headers = headers;
-        this.resizeObserver = new ResizeObserver(debounce(this.visualiseTree, 200)).observe(this.$refs.parentDiv);
+        this.tree = Object.freeze(tree);
+        this.headers = Object.freeze(headers);
+        this.resizeObserver = new ResizeObserver(debounce(this.visualiseTree, 200));
+        this.resizeObserver.observe(this.$refs.parentDiv);
     },
     beforeDestroy() {
         if (this.resizeObserver) {
             this.resizeObserver.disconnect();
+            this.resizeObserver = null;
         }
     }
 }

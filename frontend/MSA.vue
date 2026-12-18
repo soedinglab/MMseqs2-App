@@ -306,6 +306,7 @@ export default {
         this.msaViewer = null;
         this.previewMarkerScrollHandlers = [];
         this.msaViewerColumnToggleCleanup = null;
+        this.floatingViewerInteract = null;
     },
     watch: {
         '$vuetify.theme.dark': function() {
@@ -317,6 +318,9 @@ export default {
     },
     beforeMount() {
         for (let entry of this.entries) {
+            if (!entry || entry.offsets || Object.isFrozen(entry)) {
+                continue;
+            }
             if (/-_-_-_/.test(entry.name)) {
                 entry.suffix = entry.name.split("-_-_-_")[1];
             }
@@ -348,6 +352,8 @@ export default {
         window.removeEventListener("scroll", this.handleScroll);
         this.unbindMSAPreviewMarkerScroll();
         this.unbindMSAViewerColumnToggle();
+        this.floatingViewerInteract?.unset?.();
+        this.floatingViewerInteract = null;
         this.msaViewer?.destroy?.();
         this.msaViewer = null;
     },
@@ -894,7 +900,7 @@ export default {
             const viewer = document.getElementById('floating-viewer')
             if (!viewer) return;
             const structureViewer = this.$refs.structViewer
-            interact(viewer).draggable({
+            this.floatingViewerInteract = interact(viewer).draggable({
                 allowFrom: '.drag-handle',
                 listeners: {
                     move (event) {

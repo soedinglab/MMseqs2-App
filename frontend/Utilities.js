@@ -5,6 +5,7 @@ export {
   parseResults,
   parseResultsFoldDisco,
   parseResultsRiboseek,
+  freezeDeep,
   tryFixName,
   splitAlphaNum,
 } from "./lib/parseResults.js";

@@ -289,7 +289,7 @@
 import MotifFilter from './MotifFilter.vue';
 import FolddiscoHitCluster from './FolddiscoHitCluster.vue';
 import ResultTableFilterMixin from './ResultTableFilterMixin.vue';
-import { buildSortCache, makeComparator, defaultSortOrder } from './lib/resultSort.js';
+import { buildSortBucket, makeComparator, defaultSortOrder } from './lib/resultSort.js';
 import { makeGroupPredicate } from './lib/resultFilter.js';
 
 export default {
@@ -301,8 +301,8 @@ export default {
             toggleTargetValue: true,
             toggleSourceKey: "",
             toggleSourceIdx: -1,
-            // Keyed by group id, assigned wholesale so it stays reactive.
-            visibilityTable: {},
+            // null when unfiltered (all rows visible); Set of visible group ids when filtered.
+            visibleSet: null,
             sortKey: 'idf',
             isCollapsed: false,
             sortOrder: -1,
@@ -378,10 +378,8 @@ export default {
             }
         },
         entry(n, o) {
-            if (n && Object.keys(this.visibilityTable).length == 0) {
-                this.updateVisibility()
-            }
             if (n) {
+                this.updateVisibility()
                 this.$nextTick(() => { this.setupObserver() })
             }
         },
@@ -409,7 +407,7 @@ export default {
         },
     },
     mounted() {
-        if (this.entry && Object.keys(this.visibilityTable).length == 0) {
+        if (this.entry) {
             this.updateVisibility()
             this.$nextTick(() => {
                 setTimeout(() => {
@@ -434,7 +432,7 @@ export default {
             return this.entry ? this.entry.db : ""
         },
         entryLength() {
-            return this.entry ? Object.values(this.entry.alignments).length : 0
+            return this.entry && this.entry.alignments ? Object.keys(this.entry.alignments).length : 0
         },
         hasEntries() {
             return this.entry ? this.entryLength > 0 : false
@@ -476,9 +474,10 @@ export default {
 
             for (let key in copiedArrs) {
                 copiedArrs[key].sort(this.comparator)
+                Object.freeze(copiedArrs[key])
             }
 
-            return copiedArrs
+            return Object.freeze(copiedArrs)
         },
         visibleSortedIndices() {
             if (!this.sortedIndices) return this.sortedIndices
@@ -514,6 +513,7 @@ export default {
             return count
         },
         shownCount() {
+            if (this.visibleSet === null) return this.totalVisibleCount
             let n = 0
             for (const key in this.visibleSortedIndices) {
                 for (const g of this.visibleSortedIndices[key]) if (this.isRowVisible(g)) n++
@@ -521,11 +521,8 @@ export default {
             return n
         },
         filteredTotal() {
-            let n = 0
-            for (const key in this.sortedIndices) {
-                for (const g of this.sortedIndices[key]) if (this.isRowVisible(g)) n++
-            }
-            return n
+            if (this.visibleSet === null) return this.totalSortedCount
+            return this.visibleSet.size
         },
         clusterKeys() {
             if (!this.sortedIndices) return []
@@ -535,11 +532,11 @@ export default {
             if (!this.visibleSortedIndices) return []
             return Object.keys(this.visibleSortedIndices)
         },
-        sortKeyCache() {
-            return buildSortCache(this.entry.alignments, { tool: 'folddisco' })
+        sortBucket() {
+            return buildSortBucket(this.entry.alignments, this.sortKey, { tool: 'folddisco' })
         },
         comparator() {
-            return makeComparator(this.entry.alignments, this.sortKey, this.sortOrder, this.sortKeyCache)
+            return makeComparator(this.entry.alignments, this.sortKey, this.sortOrder, this.sortBucket)
         },
         headTop() {
             return this.onlyOne ? '92px' : '140px'
@@ -631,7 +628,7 @@ export default {
             return a
         },
         isRowVisible(groupId) {
-            return this.visibilityTable[groupId] !== false
+            return this.visibleSet === null || this.visibleSet.has(String(groupId))
         },
         syncRenderedState() {
             this.reflectSelectionState()
@@ -641,12 +638,20 @@ export default {
             if (!this.entry) return
 
             const predicate = makeGroupPredicate(this.filters, this.filterKeys)
-            const table = {}
-            for (const groupId of Object.keys(this.entry.alignments || {})) {
-                const group = this.entry.alignments[groupId]
-                table[groupId] = (!predicate || predicate(group)) && this.isItemVisible(group[0])
+            const hasGapFilter = Boolean(this.gapFilter && this.gapFilter !== '')
+            if (!predicate && !hasGapFilter) {
+                this.visibleSet = null
+            } else {
+                const visible = new Set()
+                const alns = this.entry.alignments || {}
+                for (const groupId in alns) {
+                    const group = alns[groupId]
+                    if ((!predicate || predicate(group)) && this.isItemVisible(group[0])) {
+                        visible.add(groupId)
+                    }
+                }
+                this.visibleSet = visible
             }
-            this.visibilityTable = table
 
             // Compute cluster visibility from ALL clusters (data level)
             const visibility = Object.keys(this.clusters).reduce((acc, key) => {

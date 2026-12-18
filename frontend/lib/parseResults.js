@@ -238,6 +238,7 @@ export function parseResults(data) {
           result.hasDescription = true;
         }
         item.id = "result-" + i + "-" + j;
+        item.db = db;
         item.active = false;
         if (APP != "foldseek" || (data.mode != "tmalign" && data.mode != "lolalign")) {
           item.eval =
@@ -439,6 +440,7 @@ export function parseResultsFoldDisco(data) {
       item.href = tryLinkTargetToDB(item.target, db);
       item.targetname = tryFixTargetName(item.target, db).toUpperCase();
       item.id = "result-" + i + "-" + j;
+      item.db = db;
       if (meta != null) {
         let header = meta[item.dbkey].header;
         let split = header.split(" ");
@@ -466,4 +468,24 @@ export function parseResultsFoldDisco(data) {
   return total != 0 && empty / total == 1
     ? { results: [], mode: data.mode }
     : data;
+}
+
+export function freezeDeep(value) {
+  if (!value || typeof value !== "object" || Object.isFrozen(value)) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      freezeDeep(value[i]);
+    }
+  } else {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      const keys = Object.keys(value);
+      for (let i = 0; i < keys.length; i++) {
+        freezeDeep(value[keys[i]]);
+      }
+    }
+  }
+  return Object.freeze(value);
 }

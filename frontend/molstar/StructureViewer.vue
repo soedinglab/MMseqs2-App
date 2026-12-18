@@ -47,19 +47,21 @@ export default {
         bgColorDark: { type: String, default: '#1E1E1E' },
     },
     data: () => ({
-        plugin: null,
-        canvas: null,
-        sceneState: {},
-        clickSubscription: null,
-        hoverSubscription: null,
-        initPromise: null,
-        updateQueue: Promise.resolve(),
-        resizeObserver: null,
-        isDisposed: false,
-        isDisposing: false,
         isFullscreen: false,
         isSpinning: true,
     }),
+    beforeCreate() {
+        this.plugin = null;
+        this.canvas = null;
+        this.sceneState = {};
+        this.clickSubscription = null;
+        this.hoverSubscription = null;
+        this.initPromise = null;
+        this.updateQueue = Promise.resolve();
+        this.resizeObserver = null;
+        this.isDisposed = false;
+        this.isDisposing = false;
+    },
     computed: {
         bgColor() {
             return this.$vuetify.theme.dark ? this.bgColorDark : this.bgColorLight;
@@ -73,7 +75,6 @@ export default {
             this.setSpin(value);
         },
         sceneInput: {
-            deep: true,
             async handler(next, previous) {
                 await this.runSceneUpdate(next, previous);
             },
@@ -147,6 +148,7 @@ export default {
                 plugin.dispose({ doNotForceWebGLContextLoss: true });
             }
 
+            this.sceneState = {};
             this.canvas = null;
             this.isDisposing = false;
         },

@@ -305,7 +305,7 @@
 <script>
 import Ruler from './Ruler.vue';
 import ResultTableFilterMixin from './ResultTableFilterMixin.vue';
-import { buildSortCache, makeComparator, defaultSortOrder } from './lib/resultSort.js';
+import { buildSortBucket, makeComparator, defaultSortOrder } from './lib/resultSort.js';
 import { makeGroupPredicate } from './lib/resultFilter.js';
 
 export default {
@@ -316,9 +316,8 @@ export default {
         return {
             toggleTargetValue: true,
             toggleSourceIdx: -1,
-            // Keyed by group id (complexid), NOT by position. Complex searches return
-            // sparse complexids, so a positional array silently misses most rows.
-            visibilityTable: {},
+            // null when unfiltered (all rows visible); Set of visible group ids when filtered.
+            visibleSet: null,
             sortKey: 'score',
             sortOrder: -1,
             isCollapsed: false,
@@ -405,16 +404,14 @@ export default {
             }
         },
         entry(n, o) {
-            if (n && Object.keys(this.visibilityTable).length == 0) {
-                this.recomputeVisibility()
-            }
             if (n) {
+                this.recomputeVisibility()
                 this.$nextTick(() => { this.setupObserver() })
             }
         }
     },
     mounted() {
-        if (this.entry && Object.keys(this.visibilityTable).length == 0) {
+        if (this.entry) {
             this.recomputeVisibility()
             this.$nextTick(() => {
                 setTimeout(() => {
@@ -432,13 +429,13 @@ export default {
     },
     computed: {
         origIndicesArr() {
-            return this.entry ? Object.keys(this.entry.alignments).map(i => Number(i)) : []
+            return this.entry ? Object.freeze(Object.keys(this.entry.alignments).map(Number)) : Object.freeze([])
         },
         db() {
             return this.entry ? this.entry.db : ""
         },
         entryLength() {
-            return this.entry ? Object.values(this.entry.alignments).length : 0
+            return this.origIndicesArr.length
         },
         hasEntries() {
             return this.entry ? this.entryLength > 0 : false
@@ -492,21 +489,22 @@ export default {
         },
         sortedIndices() {
             let copiedArr = [...this.origIndicesArr]
-            return copiedArr.sort(this.comparator)
+            return Object.freeze(copiedArr.sort(this.comparator))
         },
         visibleSortedIndices() {
             return this.sortedIndices.slice(0, this.renderLimit)
         },
         shownCount() {
+            if (this.visibleSet === null) return this.visibleSortedIndices.length
             return this.visibleSortedIndices.reduce(
                 (n, g) => n + (this.isRowVisible(g) ? 1 : 0), 0)
         },
         filteredTotal() {
-            return this.sortedIndices.reduce(
-                (n, g) => n + (this.isRowVisible(g) ? 1 : 0), 0)
+            if (this.visibleSet === null) return this.sortedIndices.length
+            return this.visibleSet.size
         },
         comparator() {
-            return makeComparator(this.entry.alignments, this.sortKey, this.sortOrder, this.sortKeyCache)
+            return makeComparator(this.entry.alignments, this.sortKey, this.sortOrder, this.sortBucket)
         },
         headTop() {
             return this.onlyOne ? '92px' : '140px'
@@ -533,8 +531,8 @@ export default {
             let interfaceHidden = this.searchType === 'interfacesearch' ? 2 : 0
             return defaultVal + complex + desc + taxonomy + tableMode - interfaceHidden
         },
-        sortKeyCache() {
-            return buildSortCache(this.entry.alignments, {
+        sortBucket() {
+            return buildSortBucket(this.entry.alignments, this.sortKey, {
                 mode: this.mode,
                 isComplex: this.isComplex,
                 tool: 'foldseek',
@@ -580,17 +578,23 @@ export default {
             })
         },
         // Group ids are complexid values from the backend and are NOT guaranteed dense,
-        // so an unseen key must default to visible rather than silently hiding the row.
+        // so an unseen key must default to visible when unfiltered.
         isRowVisible(groupId) {
-            return this.visibilityTable[groupId] !== false
+            return this.visibleSet === null || this.visibleSet.has(groupId)
         },
         recomputeVisibility() {
             const predicate = makeGroupPredicate(this.filters, this.filterKeys)
-            const table = {}
-            for (const groupId of this.origIndicesArr) {
-                table[groupId] = predicate ? predicate(this.entry.alignments[groupId]) : true
+            if (!predicate) {
+                this.visibleSet = null
+                return
             }
-            this.visibilityTable = table
+            const visible = new Set()
+            for (const groupId of this.origIndicesArr) {
+                if (predicate(this.entry.alignments[groupId])) {
+                    visible.add(groupId)
+                }
+            }
+            this.visibleSet = visible
         },
         syncRenderedState(from = 0) {
             this.reflectSelectionState(from)

@@ -140,10 +140,8 @@ const app = new Vue({
   el: "#app",
   router,
   vuetify,
-  data() {
-    return {
-      userData: null,
-    };
+  beforeCreate() {
+    this.userData = null;
   },
   render: (h) => h(App),
 });

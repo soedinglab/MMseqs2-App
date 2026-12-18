@@ -27,12 +27,16 @@ export default {
     methods: {
         resetProperties() {},
         fetchData() {},
-        setColorScheme() {
-            if (!this.hits) {
+        setColorScheme(target = null) {
+            const source = target || ((__LOCAL__) ? this.currentResult : this.hits);
+            if (!source || !source.results) {
                 return;
             }
             var color = colorScale();
-            for (let result of (__LOCAL__) ? this.currentResult.results : this.hits.results) {
+            for (let result of source.results) {
+                if (Object.isFrozen(result)) {
+                    continue;
+                }
                 result.color = color(result.db ? result.db : 0);
                 let colorHsl = rgb2hsl(result.color);
                 let maxScore = Number.MIN_VALUE;

@@ -11,7 +11,7 @@
 </template>
 
 <script>
-import { download, parseResults, dateTime } from './Utilities.js';
+import { download, parseResults, freezeDeep, dateTime } from './Utilities.js';
 import ResultMixin from './ResultMixin.vue';
 import ResultView from './ResultView.vue';
 
@@ -61,9 +61,6 @@ export default {
                 this.fetchData();
             }
         },
-        hits: function() {
-            this.setColorScheme();
-        }
     },
     methods: {
         resetProperties() {
@@ -86,6 +83,7 @@ export default {
                     let localData = this.$root.userData;
                     hits = localData[this.$route.params.entry];
                 } else {
+                    this.$root.userData = null;
                     const response = await this.$axios.get("api/result/" + this.ticket + '/' + this.$route.params.entry + '?format=brief');
                     const data = response.data;
                     this.searchType = data.type;
@@ -95,7 +93,8 @@ export default {
                         throw new Error("No hits found");
                     }
                 }
-                this.hits = hits;
+                this.setColorScheme(hits);
+                this.hits = freezeDeep(hits);
             } catch {
                 this.error = "Failed";
                 this.hits = null;

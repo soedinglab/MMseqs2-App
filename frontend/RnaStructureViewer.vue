@@ -212,6 +212,10 @@ export default {
             if (!this.container) {
                 return;
             }
+            this.container.force?.stop?.();
+            if (this.container.setSize) {
+                window.removeEventListener('resize', this.container.setSize, false);
+            }
             const host = this.$refs.forna;
             if (host) {
                 host.innerHTML = '';

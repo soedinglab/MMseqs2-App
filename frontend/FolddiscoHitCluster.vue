@@ -243,7 +243,7 @@ export default {
             }
 
             if (algorithm == "None") {
-                clusters = { 1: Object.keys(hits.alignments) };
+                clusters = Object.freeze({ 1: Object.freeze(Object.keys(hits.alignments)) });
                 return clusters;
             }
 
@@ -298,7 +298,10 @@ export default {
                 }
                 clusters[clust[i]].push(i);
             })
-            return clusters;
+            for (const key in clusters) {
+                Object.freeze(clusters[key]);
+            }
+            return Object.freeze(clusters);
         }
     }
 }

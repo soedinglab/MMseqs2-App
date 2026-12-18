@@ -253,7 +253,7 @@
 <script>
 import MotifFilter from './MotifFilter.vue';
 import ResultTableFilterMixin from './ResultTableFilterMixin.vue';
-import { defaultSortOrder } from './lib/resultSort.js';
+import { buildSortBucket, defaultSortOrder } from './lib/resultSort.js';
 import { makeGroupPredicate, mergedTaxonOptions, mergedTaxFilterFor } from './lib/resultFilter.js';
 
 const STRING_FIELD = { target: 'target', desc: 'description', tax: 'taxName' };
@@ -264,13 +264,13 @@ export default {
     components: { MotifFilter },
     data() {
         return {
-            origIndicesPerGaps: {},
-            sortKeyCache: {},
+            origIndices: Object.freeze([]),
+            dbGapsList: Object.freeze([]),
             toggleTargetValue: true,
             toggleSourceKey: "",
             toggleSourceIdx: -1,
-            idxToDb: {},
-            idxToColor: {},
+            idxToDb: Object.freeze({}),
+            idxToColor: Object.freeze({}),
             sortKey: 'idf',
             sortOrder: -1,
             isCollapsed: false,
@@ -280,49 +280,26 @@ export default {
         }
     },
     created() {
-        // Initialize sortKeyCache
-        const obj = {}
-        obj['idf'] = {}
-        obj['rmsd'] = {}
-        obj['node'] = {}
-        const gapToIdx = {}
-
-        let idxs = []
-        let alns = {}
+        const origIndices = []
+        const uniqueGaps = new Set()
+        const idxToDb = {}
+        const idxToColor = {}
         for (let [db_idx, hit] of Object.entries(this.hits.results)) {
-            alns = hit.alignments
-            idxs = Object.keys(alns)
-
-            // Storing indices
-            const arr = idxs.map(k => db_idx + "#" + k)
-            if (gapToIdx[""] == undefined) {
-                gapToIdx[""] = []
+            const alns = hit.alignments
+            for (const k of Object.keys(alns)) {
+                origIndices.push(db_idx + "#" + k)
+                uniqueGaps.add(alns[k][0].gaps)
             }
-            gapToIdx[""].push(...arr)
-
-            // Caching values required for sorting
-            if (idxs.length > 0) {
-                obj['idf'][db_idx] = Object.fromEntries(idxs.map(k => [k, alns[k][0].idfscore]))
-                obj['rmsd'][db_idx] = Object.fromEntries(idxs.map(k => [k, alns[k][0].rmsd]))
-                obj['node'][db_idx] = Object.fromEntries(idxs.map(k => [k, alns[k][0].nodecount]))
-            }
-            
-            for (let i = 0; i < Object.keys(alns).length; i++) {
-                const item = alns[i]
-                const gap = item[0].gaps
-                if (gapToIdx[gap] == undefined) {
-                    gapToIdx[gap] = []
-                }
-                gapToIdx[gap].push(arr[i])
-            }
-
-            // db name and color caching
-            this.idxToDb[db_idx] = hit.db
-            this.idxToColor[db_idx] = hit.color
+            idxToDb[db_idx] = hit.db
+            idxToColor[db_idx] = hit.color
         }
-        
-        this.sortKeyCache = obj
-        this.origIndicesPerGaps = gapToIdx
+        this.origIndices = Object.freeze(origIndices)
+        this.dbGapsList = Object.freeze([...uniqueGaps, ''])
+        this.idxToDb = Object.freeze(idxToDb)
+        this.idxToColor = Object.freeze(idxToColor)
+        if (this.tableState) {
+            this.gapFilter = this.tableState.gapFilter ?? ""
+        }
     },
     props: {
         hits: {
@@ -397,26 +374,36 @@ export default {
                 'idf', 'rmsd', 'node',
             ]
         },
+        persistedState() {
+            return {
+                sortKey: this.sortKey, sortOrder: this.sortOrder,
+                filters: this.activeFilters, gapFilter: this.gapFilter,
+            }
+        },
         filterGroups() {
-            return (this.origIndicesPerGaps[""] || []).map(id => this.groupOf(id))
+            return this.origIndices.map(id => this.groupOf(id))
         },
         taxOptions() {
             return this.hasTaxonomy ? mergedTaxonOptions(this.hits.results) : null
         },
         entryLength() {
-            return (this.origIndicesPerGaps[""] || []).length
+            return this.origIndices.length
         },
         filteredTotal() {
             return this.filteredIndices.length
         },
         // The motif pattern chosen here, then the column filters.
         filteredIndices() {
-            const indices = this.origIndicesPerGaps[this.gapFilter || ""] || []
+            const gap = this.gapFilter || ""
             const predicate = makeGroupPredicate(this.filters, this.filterKeys)
-            return predicate ? indices.filter(id => predicate(this.groupOf(id))) : indices
+            if (!gap && !predicate) return this.origIndices
+            return this.origIndices.filter(id => {
+                const group = this.groupOf(id)
+                return (!gap || group[0].gaps == gap) && (!predicate || predicate(group))
+            })
         },
         hasEntries() {
-            return this.origIndicesPerGaps[""]?.length > 0
+            return this.origIndices.length > 0
         },
         hasDescription() {
             let value = false
@@ -445,19 +432,22 @@ export default {
             if (!this.sortedIndices) return 0
             return this.sortedIndices.length
         },
+        sortBucket() {
+            if (STRING_FIELD[this.sortKey]) return null
+            return Object.freeze(this.hits.results.map(hit => buildSortBucket(hit.alignments, this.sortKey, { tool: 'folddisco' })))
+        },
         comparator() {
             const field = STRING_FIELD[this.sortKey]
             if (field) {
                 return (a, b) => this.sortOrder * String(this.groupOf(a)[0][field] ?? '')
                     .localeCompare(String(this.groupOf(b)[0][field] ?? ''))
             }
-            let sortCache = this.sortKeyCache[this.sortKey]
-            let comp = (a, b) => {
-                let [a_db, a_idx] = a.split("#")
-                let [b_db, b_idx] = b.split("#")
-                return this.sortOrder * ( sortCache[a_db][a_idx] - sortCache[b_db][b_idx])
+            const sortCache = this.sortBucket
+            return (a, b) => {
+                const [a_db, a_idx] = a.split("#")
+                const [b_db, b_idx] = b.split("#")
+                return this.sortOrder * (sortCache[a_db][a_idx] - sortCache[b_db][b_idx])
             }
-            return comp
         },
         headTop() {
             return "140px"
@@ -471,10 +461,7 @@ export default {
             return !(!this.gapFilter || this.gapFilter == '')
         },
         dbGaps() {
-            if (!this.hits) {
-                return [];
-            }
-            return [...Object.keys(this.origIndicesPerGaps), ''];
+            return this.hits ? this.dbGapsList : [];
         },
         headHeight() {
             const auxHeight = this.isCollapsed && this.$vuetify.breakpoint.mdAndDown ? -70 : this.$vuetify.breakpoint.mdAndDown ? 56 : 0
