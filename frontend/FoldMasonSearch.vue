@@ -184,9 +184,6 @@ export default {
         alignDisabled() {
             return this.queries.length <= 1 || this.inSearch || this.queries.length >= 5000;
         },
-        fileNameSet() {
-            return new Set(this.queries.map(f => f.name)); 
-        },
         preloadSources() {
             return this.$route.query.sources || "";
         },
@@ -271,10 +268,16 @@ export default {
             this.queries.splice(index, 1);
         },
         addFiles(newFiles) {
+            const seen = new Set(this.queries.map(f => f.name));
+            const toAdd = [];
             for (const newFile of newFiles) {
-                if (!this.fileNameSet.has(newFile.name)) {
-                    this.queries.push(newFile);
+                if (!seen.has(newFile.name)) {
+                    seen.add(newFile.name);
+                    toAdd.push(Object.freeze(newFile));
                 }
+            }
+            if (toAdd.length > 0) {
+                this.queries.push(...toAdd);
             }
         },
         /**

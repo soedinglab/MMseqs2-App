@@ -241,42 +241,6 @@ export default {
                 ? !!opts.includeQuery
                 : this.includeQuery;
 
-            const inBatches = async (items, k, fn, signal) => {
-                const out = [];
-                for (let p = 0; p < items.length; p += k) {
-                    if (signal?.aborted) { 
-                        throw new DOMException('Aborted', 'AbortError') 
-                    }
-                    
-                    const chunk = items.slice(p, p + k);
-                    const settled = await Promise.allSettled(chunk.map(x => fn(x, signal)));
-                    out.push(...settled);
-                    
-                    await sleep(250)
-                }
-                return out;
-            }
-            
-            const saveAsChunk = async (v /* v: Array[{text, name}] */, chunk_size, signal) => {
-                if (signal?.aborted) throw new  DOMException('Aborted', 'AbortError')
-                const SEP = '\0'
-                const PREFIX = "msa.query."
-
-                let texts = v.map(o => o.text)
-                let names = v.map(o => o.name).join(SEP)
-                let idx = 0;
-                
-                for (let i = 0; i < texts.length; i += chunk_size) {
-                    const UPPER = Math.min(i + chunk_size, texts.length)
-                    const key = PREFIX + "chunk:" + idx++
-                    const value = texts.slice(i, UPPER).join(SEP)
-                    await localDb.setItem(key, new Blob([ value ], {type: "text/plain"}))
-                }
-
-                await localDb.setItem(PREFIX + "names", names)
-                await localDb.setItem(PREFIX + "size", idx)
-            }
-
             this.errorFoldMasonBtn = false
             this.loading = true
             this.cancelCtl = new AbortController();
@@ -284,13 +248,45 @@ export default {
             try {
                 const signal = this.cancelCtl.signal
                 const selection = this.getMultipleSelectionInfo()
-                const settled = await inBatches(selection, this.batchSize, async (i, s) => await this.getMockPdb(i, s), signal)
-                settled.filter(r => r.status == 'rejected').map(r => console.warn(r.reason))
-                const values = settled.filter(r => r.status == "fulfilled" && !(!r.value?.pdb)).map(r => {
-                    return {text: normalizePdb(r.value?.pdb), name: r.value?.name};
-                })
-                // const failed = settled.filter(r => r.status == "fulfilled" && !r.value?.pdb).map(r=> r.value?.name)
-                await saveAsChunk(values, this.chunkSize, signal)
+                const SEP = '\0'
+                const PREFIX = "msa.query."
+                const names = []
+                let pendingTexts = []
+                let chunkIdx = 0
+
+                const flushChunk = async () => {
+                    if (pendingTexts.length === 0) return
+                    const key = PREFIX + "chunk:" + chunkIdx++
+                    await localDb.setItem(key, new Blob([pendingTexts.join(SEP)], {type: "text/plain"}))
+                    pendingTexts = []
+                }
+
+                for (let p = 0; p < selection.length; p += this.batchSize) {
+                    if (signal?.aborted) {
+                        throw new DOMException('Aborted', 'AbortError')
+                    }
+                    const batch = selection.slice(p, p + this.batchSize)
+                    const settled = await Promise.allSettled(batch.map(x => this.getMockPdb(x, signal)))
+                    for (const r of settled) {
+                        if (r.status == 'rejected') {
+                            console.warn(r.reason)
+                        } else if (r.value?.pdb) {
+                            pendingTexts.push(normalizePdb(r.value.pdb))
+                            names.push(r.value.name)
+                            if (pendingTexts.length >= this.chunkSize) {
+                                await flushChunk()
+                            }
+                        }
+                    }
+                    if (p + this.batchSize < selection.length) {
+                        await sleep(250)
+                    }
+                }
+                if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+                await flushChunk()
+                await localDb.setItem(PREFIX + "names", names.join(SEP))
+                await localDb.setItem(PREFIX + "size", chunkIdx)
+
                 if (includeQuery) {
                     const query = (this.getQueryToSend && await this.getQueryToSend(selection))
                         || await this.queryToSend()

@@ -175,7 +175,7 @@ import Panel from "./Panel.vue";
 import FileButton from "./FileButton.vue";
 import LoadAcessionButton from './LoadAcessionButton.vue';
 import Reference from "./Reference.vue";
-import { readUploadedText } from './Utilities.js';
+import { debounce, readUploadedText } from './Utilities.js';
 import { AxiosCompressRequest } from './lib/AxiosCompressRequest.js';
 import { convertToQueryUrl } from './lib/convertToQueryUrl';
 import TaxonomyAutocomplete from './TaxonomyAutocomplete.vue';
@@ -445,10 +445,11 @@ export default {
         motif(value) {
             storage.setItem('motif', value);
         },
-        async query(value) {
+        query: debounce(async function(value) {
             let prev = await db.getItem('folddisco.query')
+            if (value !== this.query) return;
             db.setItem('folddisco.query', value);
-            this.queryStructure = parseStructure(this.query);
+            this.queryStructure = Object.freeze(parseStructure(value));
             if (prev && prev == value) {
                 return;
             }
@@ -458,7 +459,7 @@ export default {
                 this.motif = setDefaultMotif(this.queryStructure);
             }
             this.pendingMotif = null;
-        },
+        }, 300),
         database(value) {
             storage.setItem('database', JSON.stringify(value));
         },

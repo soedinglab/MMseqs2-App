@@ -135,7 +135,7 @@ import FileButton from "./FileButton.vue";
 import Reference from "./Reference.vue";
 import { convertToQueryUrl } from './lib/convertToQueryUrl';
 import TaxonomyAutocomplete from './TaxonomyAutocomplete.vue';
-import { djb2, parseResultsListRiboseek, readUploadedText } from './Utilities.js';
+import { djb2, debounce, parseResultsListRiboseek, readUploadedText } from './Utilities.js';
 import { AxiosCompressRequest } from './lib/AxiosCompressRequest.js';
 import ApiDialog from './ApiDialog.vue';
 import { StorageWrapper, HistoryMixin } from './lib/HistoryMixin.js';
@@ -191,9 +191,9 @@ export default {
         email(value) {
             storage.setItem('email', value);
         },
-        query(value) {
+        query: debounce(function(value) {
             db.setItem('riboseek.query', value);
-        },
+        }, 300),
         database(value) {
             storage.setItem('database', JSON.stringify(value));
         },

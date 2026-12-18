@@ -156,7 +156,7 @@ import LoadAcessionButton from './LoadAcessionButton.vue';
 import Reference from "./Reference.vue";
 import { convertToQueryUrl } from './lib/convertToQueryUrl';
 import TaxonomyAutocomplete from './TaxonomyAutocomplete.vue';
-import { djb2, parseResultsList, checkMultimer, readUploadedText } from './Utilities.js';
+import { djb2, debounce, parseResultsList, checkMultimer, readUploadedText } from './Utilities.js';
 import { AxiosCompressRequest } from './lib/AxiosCompressRequest.js';
 import ApiDialog from './ApiDialog.vue';
 import { storage, HistoryMixin } from './lib/HistoryMixin.js';
@@ -243,9 +243,9 @@ export default {
         email(value) {
             storage.setItem('email', value);
         },
-        query(value) {
+        query: debounce(function(value) {
             db.setItem('query', value);
-        },
+        }, 300),
         database(value) {
             storage.setItem('database', JSON.stringify(value));
         },
