@@ -18,7 +18,10 @@ export default {
     },
     methods: {
         upload(event) {
-            var files = this.$el.getElementsByTagName('input')[0].files;
+            const input = this.$refs.fileInput || this.$el.getElementsByTagName('input')[0];
+            const files = input && input.files ? Array.from(input.files) : [];
+            if (input) input.value = '';
+            if (files.length === 0) return;
             this.$emit('upload', files);
         },
         trigger() {

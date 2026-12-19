@@ -253,8 +253,9 @@ export function parseResults(data) {
             item.eval =
               typeof item.eval === "string" ? item.eval : item.eval.toFixed(3);
           } else if (data.mode == "lolalign") {
-            item.eval = item.eval * 100;
-            item.eval = parseFloat(item.eval.toFixed(2)).toString();
+            if (typeof item.eval !== "string") {
+              item.eval = parseFloat((item.eval * 100).toFixed(2)).toString();
+            }
             item.score =
               typeof item.score === "string" ? item.score : item.score.toFixed(4);
           }

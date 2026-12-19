@@ -88,10 +88,11 @@ export default {
             this.fetchData();
         },
         fetchData() {
+            const prevTicket = this.ticket;
             this.ticket = this.$route.params.ticket;
             this.entry = this.$route.params.entry;
 
-            if (this.page == -1) {
+            if (this.page == -1 || prevTicket !== this.ticket) {
                 this.page = Math.floor(this.entry / this.limit);
             }
 
@@ -99,7 +100,12 @@ export default {
             this.groupBySet = false;
             if (this.ticket.startsWith('user-')) {
                 let localData = this.$root.userData;
-                this.items = localData.map((res, i) => ({ id: i, name: res.query.header, set: i }));
+                if (!Array.isArray(localData)) {
+                    this.items = [];
+                    this.multi = false;
+                    return;
+                }
+                this.items = localData.map((res, i) => ({ id: i, name: res.query?.header ?? `Query ${i + 1}`, set: i }));
                 this.multi = this.items.length > 1 || (this.items.length == 1 && this.items[0].id != 0);
                 if (this.multi) {
                     this.expandDrawer();

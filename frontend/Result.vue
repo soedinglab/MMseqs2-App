@@ -115,18 +115,21 @@ export default {
             let limit = 7;
             let allData = [];
             
+            const hitQuery = await this.$axios.get(`api/result/${this.ticket}/query`);
+            const queryPdb = JSON.stringify(hitQuery.data);
+            const queryCa = pdb2ca(hitQuery.data);
+
             // List of queries [{ id, name, set }]
             // Generate Promises to retrieve query PDB/results, convert PDB -> qCa string, return data
             let getQueryPromises = async (queries) => {
                 const promises = queries.map(async query => {
-                    const [hitResponse, hitQuery] = await Promise.all([
-                        this.$axios.get(`api/result/${this.ticket}/${query.id}`),
-                        this.$axios.get(`api/result/${this.ticket}/query`)
-                    ]);
+                    const hitResponse = await this.$axios.get(`api/result/${this.ticket}/${query.id}`);
                     const data = parseResults(hitResponse.data);
-                    data.queries[0].pdb = JSON.stringify(hitQuery.data);
-                    data.queries[0].qCa = pdb2ca(hitQuery.data);
-                    data.query = data.queries[0];
+                    if (data.queries && data.queries.length > 0) {
+                        data.queries[0].pdb = queryPdb;
+                        data.queries[0].qCa = queryCa;
+                        data.query = data.queries[0];
+                    }
                     return data;
                 });
                 return Promise.all(promises);

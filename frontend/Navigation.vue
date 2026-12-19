@@ -357,15 +357,21 @@ export default {
             this.handleTitleBarDoubleClick();
         },
         uploadJSON() {
-            let file = this.$refs.upload.files[0];
-            let hash = djb2(file.name);
+            let file = this.$refs.upload?.files?.[0];
+            if (this.$refs.upload) this.$refs.upload.value = '';
+            if (!file) return;
+            let hash = djb2(`${file.name}:${Date.now()}`);
             let fr = new FileReader();
             fr.addEventListener(
                 "load",
                 (e) => {
-                    let data = parseResultsList(JSON.parse(e.target.result));
-                    this.$root.userData = data;
-                    this.$router.push({ name: 'result', params: { ticket: `user-${hash}`, entry: 0 }}).catch(error => {});
+                    try {
+                        let data = parseResultsList(JSON.parse(e.target.result));
+                        this.$root.userData = data;
+                        this.$router.push({ name: 'result', params: { ticket: `user-${hash}`, entry: 0 }}).catch(error => {});
+                    } catch (err) {
+                        console.error("Failed to parse uploaded JSON:", err);
+                    }
                 }
             );
             fr.readAsText(file)

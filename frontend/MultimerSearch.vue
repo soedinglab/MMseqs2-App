@@ -294,18 +294,23 @@ export default {
             }
         },
         uploadJSON(files) {
-            let file = files[0];
-            let hash = djb2(file.name);
+            let file = files?.[0];
+            if (!file) return;
+            let hash = djb2(`${file.name}:${Date.now()}`);
             let fr = new FileReader();
             fr.addEventListener(
                 "load",
                 (e) => {
-                    let data = parseResultsList(JSON.parse(e.target.result));
-                    this.$root.userData = data;
-                    this.$router.push({ name: 'result', params: { ticket: `user-${hash}`, entry: 0 }}).catch(error => {});
+                    try {
+                        let data = parseResultsList(JSON.parse(e.target.result));
+                        this.$root.userData = data;
+                        this.$router.push({ name: 'result', params: { ticket: `user-${hash}`, entry: 0 }}).catch(error => {});
+                    } catch {
+                        this.errorMessage = "Error reading uploaded JSON file";
+                    }
                 }
             );
-            fr.readAsText(file)
+            fr.readAsText(file);
         },
         async goToMonomer() {
             await db.setItem('query', this.query);

@@ -60,7 +60,10 @@ export default {
             this.inFileDrag = false;     
         },
         handleUpload(event) {
-            this.$emit("uploadedFiles", event.target.files);
+            const files = event.target.files ? Array.from(event.target.files) : [];
+            event.target.value = "";
+            if (files.length === 0) return;
+            this.$emit("uploadedFiles", files);
         },
     },
 }

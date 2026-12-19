@@ -7,7 +7,7 @@
     <template v-slot:default>
         <v-tabs v-if="hits" center-active grow style="margin-bottom: 1em" show-arrows>
             <v-tab v-for="(entry, index) in hits" :key="entry.query.header" @click="changeResult(index)">
-                {{ entry.query.header }} ({{ entry.results[0].alignments ? entry.results[0].alignments.length : 0 }})
+                {{ entry.query.header }} ({{ entry.results[0] ? (entry.results[0].alignmentCount ?? 0) : 0 }})
             </v-tab>
         </v-tabs>
         <ResultView
@@ -80,6 +80,7 @@ export default {
             download(this.hits, `${__APP__}-${dateTime()}.json`);
         },
         resetProperties() {
+            this.currentIndex = 0;
             this.ticket = "";
             this.error = "";
             this.mode = "";

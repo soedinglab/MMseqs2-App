@@ -263,6 +263,7 @@ export default {
             this.selectedStates = obj
             this.selectedCountPerDb = obj2
             this.dbToIdx = obj3
+            this.selectedDatabases = this.onlyOne ? 1 : 0
             this.$nextTick(() => {
                 setTimeout(() => {
                     this.updateScrollOffsetArr()

@@ -291,14 +291,19 @@ export default {
             this.addFiles(Array.from(files).map(file => ({ name: file.name, file })));
         },
         uploadJSON(files) {
-            let file = files[0];
-            let hash = djb2(file.name);
+            let file = files?.[0];
+            if (!file) return;
+            let hash = djb2(`${file.name}:${Date.now()}`);
             let fr = new FileReader();
             fr.addEventListener(
                 "load",
                 (e) => {
-                    this.$root.userData = JSON.parse(e.target.result);
-                    this.$router.push({ name: 'foldmasonresult', params: { ticket: `user-${hash}` }}).catch(error => {});
+                    try {
+                        this.$root.userData = JSON.parse(e.target.result);
+                        this.$router.push({ name: 'foldmasonresult', params: { ticket: `user-${hash}` }}).catch(error => {});
+                    } catch {
+                        this.errorMessage = { type: "error", message: "Error reading uploaded JSON file" };
+                    }
                 }
             );
             fr.readAsText(file)
