@@ -87,6 +87,7 @@
 
 
 <script>
+import { create } from 'axios';
 import { download, downloadBlob, dateTime, freezeDeep, tryFixName } from './Utilities.js';
 import { entryChainMap } from './lib/alignmentColumns.js';
 import makeZip from './lib/zip.js'
@@ -95,6 +96,8 @@ import Panel from './Panel.vue';
 import NavigationButton from './NavigationButton.vue';
 import SelectToSendPanelFoldMason from './SelectToSendPanelFoldMason.vue';
 import NameField from './NameField.vue';
+
+const externalHttp = create();
 
 export default {
     name: 'ResultFoldMason',
@@ -176,13 +179,17 @@ export default {
                 let data;
                 if (this.ticket.startsWith('user-')) {
                     data = this.$root.userData;
+                    if (data == null && this.ticket === 'user-example') {
+                        const response = await externalHttp.get("https://search.foldseek.com/dl/foldmason_example.json");
+                        data = response.data;
+                    }
                 } else {
                     this.$root.userData = null;
                     const response = await this.$axios.get("api/result/foldmason/" + this.ticket); // '?format=brief'
                     data = response.data;
-                    if (data == null) {
-                        throw new Error("No MSA returned");
-                    }
+                }
+                if (data == null) {
+                    throw new Error("No MSA returned");
                 }
                 if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 for (const entry of data.entries || []) {
