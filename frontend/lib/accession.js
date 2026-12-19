@@ -284,7 +284,7 @@ export async function fetchAlphaFoldModel(accession, { modelId = null } = {}) {
 const DB_SOURCES = [
     {
         match: db => db === 'BFVD',
-        fetch: acc => fetchFirst([`https://bfvd.steineggerlab.workers.dev/pdb/${acc}.pdb`]),
+        fetch: acc => fetchFirst([`https://bfvd.mmseqs.org/pdb/${acc}.pdb`]),
     },
     {
         match: db => db.startsWith('afdb'),
