@@ -1,0 +1,49 @@
+name: Frontend checks
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/frontend.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'frontend/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/frontend.yml'
+  workflow_dispatch:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: node --test frontend/tests/lib.test.mjs
+
+      - name: Production webpack builds
+        run: |
+          rm -rf dist && FRONTEND_APP=mmseqs npm run frontend
+          rm -rf dist && FRONTEND_APP=foldseek LOCAL=1 npm run frontend
+          rm -rf dist && FRONTEND_APP=foldseek npm run frontend
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright-core@1.52.0
+          npx playwright-core install --with-deps chromium
+
+      - name: Browser smoke test
+        run: node frontend/tests/smoke.mjs
