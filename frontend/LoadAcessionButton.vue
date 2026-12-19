@@ -83,7 +83,7 @@ export default {
     mounted() {
         for (let i in this.extraEnabled) {
             let s = this.extraEnabled[i];
-            console.log(s, this.extraSources)
+            // console.log(s, this.extraSources)
             if (s in this.extraSources) {
                 this.sources.push(this.extraSources[s])
             }
@@ -194,7 +194,7 @@ export default {
         // Q-BioLiP: binding-site residues for display (label-chain letters, as
         // reported by Q-BioLiP). The final motif is auth-chain mapped on select.
         bindingResidues(item) {
-        console.log(item.Complex)
+            // console.log(item.Complex)
             const motif = qbiolipBsToMotif(item.Complex && item.Complex.bs, null);
             return motif ? motif.split(',') : [];
         },
