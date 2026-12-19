@@ -375,7 +375,9 @@ export default {
         },
         downloadJSON() {
             if (this.ticket.startsWith('user-')) {
-                download(this.$root.userData, `Riboseek_${dateTime()}.json`);
+                if (this.$root.userData) {
+                    download(this.$root.userData, `Riboseek_${dateTime()}.json`);
+                }
             } else {
                 this.fetchAllData();
             }

@@ -334,14 +334,12 @@ export default {
                 }, 0)
             })
         },
-        toggleSelectAll(value) {
+        toggleSelectAll() {
             if (!this.selectedStates) {
                 return 
             }
 
-            if (this.selectedTopEntries > 0) {
-                value = false
-            }
+            const value = !(this.selectedTopEntries > 0)
             
             if (!value) {
                 const arr = []
@@ -403,7 +401,7 @@ export default {
                 const arr = []
 
                 for (let i = startIdx; i < endIdx; i++) {
-                    if (delta >= deltaUpperbound) {
+                    if (value && delta >= deltaUpperbound) {
                         break
                     }
                     let [dbIdx, targetIdx] = this.sortedSplittedIndices[i]
@@ -441,7 +439,7 @@ export default {
             let select_all_button = document.getElementById("top#select-all")
             if (select_all_button) {
                 select_all_button.classList.toggle('any-selected', count > 0)
-                select_all_button.classList.toggle('all-selected', this.sortedIndices.length == count)
+                select_all_button.classList.toggle('all-selected', this.sortedIndices.length > 0 && this.sortedIndices.length == count)
             }
             this.selectedTopEntries = count
         },

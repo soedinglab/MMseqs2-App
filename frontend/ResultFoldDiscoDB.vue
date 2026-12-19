@@ -206,7 +206,7 @@
                         <td colspan="7"><strong>Cluster: {{ key == -1 ? "Noise" : key }}</strong></td>
                     </tr>
                     {{ void(clusterShown = true) }}
-                    <tr v-for="(item, index) in entry.alignments[groupidx]" :class="['hit', { 'active' : item.active, 'invisible': !isRowVisible(groupidx) }]"
+                    <tr v-for="(item, index) in entry.alignments[groupidx]" :class="['hit', { 'active' : item.active }]"
                         :key="`${groupidx}-${index}`" @click.stop="$vuetify.breakpoint.smAndDown ? onCheckboxClick(key, sortIdx, $event) : () => {}"
                     >
                         <td v-if="index == 0" :rowspan="entry.alignments[groupidx].length" class="entry-checkbox" :id="entryidx + '#' + groupidx">
@@ -368,7 +368,10 @@ export default {
             this.toggleSourceValue = true
             this.updateVisibility()
             this.renderLimit = this.nextRenderLimit(0)
-            this.$nextTick(() => this.setupObserver())
+            this.$nextTick(() => {
+                this.setupObserver()
+                this.reflectSelectionState()
+            })
         },
         toggleSourceDb(n, o) {
             if (n != this.db) {
@@ -386,7 +389,10 @@ export default {
         gapFilter(n, o) {
             this.updateVisibility()
             this.renderLimit = this.nextRenderLimit(0)
-            this.$nextTick(() => this.setupObserver())
+            this.$nextTick(() => {
+                this.setupObserver()
+                this.reflectSelectionState()
+            })
         },
         clusters(n, o) {
             this.updateVisibility()
@@ -395,6 +401,7 @@ export default {
                 this.setupObserver()
                 setTimeout(() => {
                     this.updateVisibility()
+                    this.reflectSelectionState()
                     this.$emit('updateScroll')
                 }, 0)
             })
@@ -479,12 +486,21 @@ export default {
 
             return Object.freeze(copiedArrs)
         },
+        filteredSortedIndices() {
+            if (!this.sortedIndices || this.visibleSet === null) return this.sortedIndices
+            const out = {}
+            for (const key in this.sortedIndices) {
+                const filtered = this.sortedIndices[key].filter(g => this.visibleSet.has(String(g)))
+                if (filtered.length > 0) out[key] = filtered
+            }
+            return out
+        },
         visibleSortedIndices() {
-            if (!this.sortedIndices) return this.sortedIndices
+            if (!this.filteredSortedIndices) return this.filteredSortedIndices
             let count = 0
             const result = {}
-            for (const key in this.sortedIndices) {
-                const clu = this.sortedIndices[key]
+            for (const key in this.filteredSortedIndices) {
+                const clu = this.filteredSortedIndices[key]
                 if (count >= this.renderLimit) break
                 const remaining = this.renderLimit - count
                 if (clu.length <= remaining) {
@@ -498,10 +514,10 @@ export default {
             return result
         },
         totalSortedCount() {
-            if (!this.sortedIndices) return 0
+            if (!this.filteredSortedIndices) return 0
             let count = 0
-            for (const key in this.sortedIndices) {
-                count += this.sortedIndices[key].length
+            for (const key in this.filteredSortedIndices) {
+                count += this.filteredSortedIndices[key].length
             }
             return count
         },
@@ -513,20 +529,14 @@ export default {
             return count
         },
         shownCount() {
-            if (this.visibleSet === null) return this.totalVisibleCount
-            let n = 0
-            for (const key in this.visibleSortedIndices) {
-                for (const g of this.visibleSortedIndices[key]) if (this.isRowVisible(g)) n++
-            }
-            return n
+            return this.totalVisibleCount
         },
         filteredTotal() {
-            if (this.visibleSet === null) return this.totalSortedCount
-            return this.visibleSet.size
+            return this.totalSortedCount
         },
         clusterKeys() {
-            if (!this.sortedIndices) return []
-            return Object.keys(this.sortedIndices)
+            if (!this.filteredSortedIndices) return []
+            return Object.keys(this.filteredSortedIndices)
         },
         renderedClusterKeys() {
             if (!this.visibleSortedIndices) return []
@@ -587,17 +597,7 @@ export default {
             })
         },
         nextRenderLimit(from = this.renderLimit) {
-            let shown = 0, i = 0, limit = from
-            for (const key in this.sortedIndices) {
-                for (const groupidx of this.sortedIndices[key]) {
-                    i++
-                    if (i <= from) continue
-                    if (this.isRowVisible(groupidx)) shown++
-                    limit = i
-                    if (shown >= this.BATCH_SIZE) return limit
-                }
-            }
-            return Math.max(limit, this.totalSortedCount)
+            return Math.min(from + this.BATCH_SIZE, this.totalSortedCount)
         },
         loadMore() {
             if (this.renderLimit >= this.totalSortedCount) return
@@ -612,16 +612,16 @@ export default {
             })
         },
         renderUpToCluster(clusterKey) {
-            if (!this.sortedIndices) return Promise.resolve()
+            if (!this.filteredSortedIndices) return Promise.resolve()
             let count = 0
-            for (const key in this.sortedIndices) {
-                count += this.sortedIndices[key].length
+            for (const key in this.filteredSortedIndices) {
+                count += this.filteredSortedIndices[key].length
                 if (key == clusterKey) break
             }
             if (count > this.renderLimit) {
                 this.renderLimit = Math.ceil(count / this.BATCH_SIZE) * this.BATCH_SIZE
             }
-            return this.$nextTick()
+            return this.$nextTick(() => this.reflectSelectionState())
         },
         log(a) {
             console.log(a)
@@ -696,12 +696,12 @@ export default {
                 const arr = []
                 let deltaUpperbound = this.selectUpperbound - this.totalSelectedCounts
                 let delta = 0
-                for (let key in this.sortedIndices) {
-                    for (let i of this.sortedIndices[key]) {
+                for (let key in this.filteredSortedIndices) {
+                    for (let i of this.filteredSortedIndices[key]) {
                         if (delta >= deltaUpperbound) {
                             break
                         }
-                        if (this.isRowVisible(i) && this.selectedStates[i] != value) {
+                        if (this.selectedStates[i] != value) {
                             arr.push(i)
                             delta++
                         }
@@ -715,9 +715,9 @@ export default {
                 }
             } else {
                 const arr = []
-                for (let key in this.sortedIndices) {
-                    for (let i of this.sortedIndices[key]) {
-                        if (this.isRowVisible(i) && this.selectedStates[i] != true) {
+                for (let key in this.filteredSortedIndices) {
+                    for (let i of this.filteredSortedIndices[key]) {
+                        if (this.selectedStates[i] != true) {
                             arr.push(i)
                             break;
                         }
@@ -746,7 +746,7 @@ export default {
                 return 
             }
 
-            let targetIdx = this.sortedIndices[key][idx]
+            let targetIdx = this.filteredSortedIndices[key][idx]
             let value = !this.selectedStates[targetIdx]
 
             const needRangedToggle = this.multipleSelectionEnabled 
@@ -787,11 +787,11 @@ export default {
             const arr = []
 
             for (let i = startIdx; i < endIdx; i++) {
-                if (delta >= deltaUpperbound) {
+                if (value && delta >= deltaUpperbound) {
                     break
                 }
-                let targetIdx = this.sortedIndices[key][i]
-                if (this.isRowVisible(targetIdx) && this.selectedStates[targetIdx] != value) {
+                let targetIdx = this.filteredSortedIndices[key][i]
+                if (this.selectedStates[targetIdx] != value) {
                     delta += deltaUnit
                     arr.push(targetIdx)
                 }

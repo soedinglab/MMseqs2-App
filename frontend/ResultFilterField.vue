@@ -47,14 +47,13 @@
             </div>
         </div>
         <div v-if="value != null" class="d-flex justify-end mt-2">
-            <v-btn text small @click="$emit('filter', null)">Clear filter</v-btn>
+            <v-btn text small @click="clearFilter">Clear filter</v-btn>
         </div>
     </div>
 </template>
 
 <script>
 import TaxonomyAutocomplete from './TaxonomyAutocomplete.vue';
-import { debounce } from './lib/debounce';
 import { sliderScale, normalizeRange, formatFilterNumber } from './lib/resultFilter.js';
 
 export default {
@@ -71,8 +70,12 @@ export default {
         taxOptions: { type: Array, default: null },
         choices: { type: Array, default: null },
     },
-    created() {
-        this.emitText = debounce(text => this.$emit('filter', text), 500);
+    beforeDestroy() {
+        if (this.textTimer) {
+            clearTimeout(this.textTimer);
+            this.textTimer = null;
+            this.$emit('filter', this.pendingText);
+        }
     },
     computed: {
         singleValue() {
@@ -111,12 +114,20 @@ export default {
         formatPosition(position) {
             return formatFilterNumber(this.scale.fromSlider(position), this.logScale);
         },
-        onText(text) {
-            if (!text || !text.trim()) {
-                this.emitText(null);
-            } else {
-                this.emitText(text);
+        clearFilter() {
+            if (this.textTimer) {
+                clearTimeout(this.textTimer);
+                this.textTimer = null;
             }
+            this.$emit('filter', null);
+        },
+        onText(text) {
+            this.pendingText = (!text || !text.trim()) ? null : text;
+            if (this.textTimer) clearTimeout(this.textTimer);
+            this.textTimer = setTimeout(() => {
+                this.textTimer = null;
+                this.$emit('filter', this.pendingText);
+            }, 500);
         },
         onTaxon(option) {
             this.$emit('filter', option ? option : null);

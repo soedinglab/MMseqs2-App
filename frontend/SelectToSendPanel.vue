@@ -244,6 +244,7 @@ export default {
             this.errorFoldMasonBtn = false
             this.loading = true
             this.cancelCtl = new AbortController();
+            let chunkIdx = 0
 
             try {
                 const signal = this.cancelCtl.signal
@@ -252,7 +253,6 @@ export default {
                 const PREFIX = "msa.query."
                 const names = []
                 let pendingTexts = []
-                let chunkIdx = 0
 
                 const flushChunk = async () => {
                     if (pendingTexts.length === 0) return
@@ -283,19 +283,28 @@ export default {
                     }
                 }
                 if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+                if (names.length === 0) throw new Error("Failed to load any selected structures for FoldMason")
                 await flushChunk()
-                await localDb.setItem(PREFIX + "names", names.join(SEP))
-                await localDb.setItem(PREFIX + "size", chunkIdx)
 
                 if (includeQuery) {
                     const query = (this.getQueryToSend && await this.getQueryToSend(selection))
-                        || await this.queryToSend()
+                        || await this.queryToSend(signal)
                     await localDb.setItem("msa.query.forwarded_query", query.blob)
                     await localDb.setItem("msa.query.forwarded_query_name", query.name)
+                } else {
+                    await localDb.removeItem("msa.query.forwarded_query")
+                    await localDb.removeItem("msa.query.forwarded_query_name")
                 }
+                await localDb.setItem(PREFIX + "names", names.join(SEP))
+                await localDb.setItem(PREFIX + "size", chunkIdx)
                 this.loading = false
                 this.cancelCtl = null
             } catch (e) {
+                for (let c = 0; c < chunkIdx; c++) {
+                    await localDb.removeItem("msa.query.chunk:" + c)
+                }
+                await localDb.removeItem("msa.query.names")
+                await localDb.removeItem("msa.query.size")
                 if (e?.name == 'AbortError') {
                     console.log("Job canceled")
                 } else {
@@ -308,27 +317,28 @@ export default {
             }
             this.$router.push({name:'foldmason'})
         },
-        async queryToSend() {
+        async queryToSend(signal) {
             let queryPdb = "";
+            const q0 = this.hits?.queries?.[0];
             if (this.$LOCAL) {
-                if (this.hits.queries[0].hasOwnProperty('pdb')) {
-                    queryPdb = JSON.parse(this.hits.queries[0].pdb);
-                } else {
-                    queryPdb = mockPDB(this.hits.queries[0].qCa, this.hits.queries[0].sequence, 'A');
+                if (q0?.hasOwnProperty('pdb')) {
+                    queryPdb = JSON.parse(q0.pdb);
+                } else if (q0) {
+                    queryPdb = mockPDB(q0.qCa, q0.sequence, 'A');
                 }
             } else if (this.$route.params.ticket.startsWith('user-')) {
-                // Check for special 'user' ticket for when users have uploaded JSON
-                if (this.hits.queries[0].hasOwnProperty('pdb')) {
-                    queryPdb = JSON.parse(this.hits.queries[0].pdb);
+                if (q0?.hasOwnProperty('pdb')) {
+                    queryPdb = JSON.parse(q0.pdb);
                 } else {
-                    const localData = this.$root.userData[this.$route.params.entry];
-                    queryPdb = mockPDB(localData.queries[0].qCa, localData.queries[0].sequence, 'A');
+                    const localQ0 = this.$root.userData?.[this.$route.params.entry]?.queries?.[0];
+                    if (localQ0) queryPdb = mockPDB(localQ0.qCa, localQ0.sequence, 'A');
                 }
             } else {
                 try {
-                    const request = await this.$axios.get("api/result/" + this.$route.params.ticket + '/query');
+                    const request = await this.$axios.get("api/result/" + this.$route.params.ticket + '/query', { signal });
                     queryPdb = normalizePdb(request.data);
                 } catch (e) {
+                    if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') throw e;
                     queryPdb = "";
                 }
             }
@@ -486,7 +496,7 @@ export default {
             let str = 'Imported from '
             let t = this.ticket
             if (t.length > 55) {
-                t = t.slice(52) + '...'
+                t = t.slice(0, 52) + '...'
             }
             return (str + t).padEnd(69, ' ') + '\n'
         },

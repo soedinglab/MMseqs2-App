@@ -87,7 +87,7 @@ export default {
     props: {
         entries: {
             type: Array,
-            default: () => {[]},
+            default: () => [],
         },
         ticket: {
             type: String,
@@ -99,7 +99,7 @@ export default {
         },
         selectedColumns: {
             type: Array,
-            default: () => {[]},
+            default: () => [],
         },
     },
     // mounted() {
@@ -132,6 +132,7 @@ export default {
                     this.errorFoldseekBtn = true
                 }
                 this.loading = false
+                this.cancelCtl = null
                 return
             }
             const accession = getAccession(entry.name)
@@ -164,6 +165,7 @@ export default {
                     console.error(error)
                 }
                 this.loading = false
+                this.cancelCtl = null
                 return
             }
             this.loading = false
@@ -282,7 +284,7 @@ export default {
             let str = 'Imported from '
             let t = this.ticket
             if (t.length > 55) {
-                t = t.slice(52) + '...'
+                t = t.slice(0, 52) + '...'
             }
             return (str + t).padEnd(69, ' ') + '\n'
         },

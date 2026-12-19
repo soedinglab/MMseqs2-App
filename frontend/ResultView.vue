@@ -171,7 +171,7 @@
                 </template>
                 <AlignmentPanel
                     slot="content"
-                    :key="alignment ? `ap-${alignment.id}` : 'ap-'"
+                    :key="alignment ? `ap-${alignment[0]?.id}` : 'ap-'"
                     :alignments="alignment"
                     :lineLen="fluidLineLen"
                     :hits="hits"
@@ -290,6 +290,10 @@ export default {
                     this.selectedCountPerDb = obj2
                     this.dbToIdx = obj3
                     if (n !== o) {
+                        this.selectedCounts = 0
+                        this.selectedSets.clear()
+                        this.alignment = null
+                        this.activeTarget = null
                         this.tableStates = {}
                     }
                     this.$nextTick(() => {
@@ -469,9 +473,9 @@ export default {
         },
         getSingleSelectionInfo() {
             const info = {}
-            if (this.selectedCounts != this.selectedSets.size && this.selectedCounts != 1) {
+            if (this.selectedCounts != this.selectedSets.size || this.selectedCounts != 1) {
                 console.error("Inconsistent set size and selected counts")
-                return
+                return { db: null, idx: -1 }
             }
             let db, idx
 
@@ -487,9 +491,9 @@ export default {
             return info
         },
         getMultipleSelectionInfo() {
-            if (this.selectedCounts != this.selectedSets.size && this.selectedCounts < 2) {
+            if (this.selectedCounts != this.selectedSets.size || this.selectedCounts < 2) {
                 console.error("Inconsistent set size and selected counts")
-                return
+                return []
             }
             
             const arr = []

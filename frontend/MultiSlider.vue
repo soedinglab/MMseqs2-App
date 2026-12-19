@@ -47,7 +47,7 @@ export default {
         // object of chains with numeric positions
         values: {
             type: Object,
-            default: () => []
+            default: () => ({})
         },
         disabled: {
             type: Boolean,
@@ -106,6 +106,9 @@ export default {
             });
             
             const segments = [];
+            if (groups.length === 0) {
+                return segments;
+            }
             
             // Leading segment
             const firstGroupFirst = groups[0].vals[0];
@@ -167,11 +170,13 @@ export default {
         },
         // normalized values [0..100] with spacing
         normalized() {
+            if (this.flat_cum.length === 0) return [];
+            if (this.flat_cum.length === 1) return [50];
             // normalization to 100
             let max = Math.max(...this.flat_cum);
             let min = Math.min(...this.flat_cum);
             const len = max - min;
-            const padding = Math.sqrt(len);
+            const padding = len > 0 ? Math.sqrt(len) : 1;
             max += padding;
             min -= padding;
             let arr = this.flat_cum.map((v, idx) => ({

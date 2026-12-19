@@ -471,7 +471,8 @@ export default {
             return this.sortedIndices.map(idx => idx.split("#"))
         },
         queryresidues() {
-            return this.hits.results[0]?.queryresidues ? this.hits.results[0].queryresidues : ""
+            const found = this.hits?.results?.find(r => r.queryresidues && Object.keys(r.queryresidues).length > 0);
+            return found ? found.queryresidues : {};
         },
         primaryColor() {
             return this.$vuetify.theme.dark ? '#2196f3' : '#1976d2'
@@ -482,14 +483,12 @@ export default {
             console.log(a)
             return a
         },
-        toggleSelectAll(value) {
+        toggleSelectAll() {
             if (!this.selectedStates) {
                 return 
             }
 
-            if (this.selectedTopEntries > 0) {
-                value = false
-            }
+            const value = !(this.selectedTopEntries > 0)
             
             if (!value) {
                 const arr = []
@@ -519,7 +518,7 @@ export default {
                     this.$emit('bulkToggle', arr, value)
                 }
             } else {
-                if (this.selectedCounts > 0) {
+                if (!this.multipleSelectionEnabled && this.selectedCounts > 0) {
                     this.$emit('clearAll')
                 }
 
@@ -560,7 +559,7 @@ export default {
             if (!needRangedToggle) {
                 // simple click. just toggle it.
                 // If selected count exceeds upperbound, than simply ignore
-                if (this.selectedCounts > 0) {
+                if (!this.multipleSelectionEnabled && this.selectedCounts > 0) {
                     this.$emit('clearAll')
                 }
 
@@ -584,7 +583,7 @@ export default {
                 const arr = []
 
                 for (let i = startIdx; i < endIdx; i++) {
-                    if (delta >= deltaUpperbound) {
+                    if (value && delta >= deltaUpperbound) {
                         break
                     }
                     let [dbIdx, targetIdx] = this.sortedSplittedIndices[i]
@@ -619,7 +618,7 @@ export default {
             let select_all_button = document.getElementById("top#select-all")
             if (select_all_button) {
                 select_all_button.classList.toggle('any-selected', count > 0)
-                select_all_button.classList.toggle('all-selected', this.sortedIndices.length == count)
+                select_all_button.classList.toggle('all-selected', this.sortedIndices.length > 0 && this.sortedIndices.length == count)
             }
             this.selectedTopEntries = count
         },

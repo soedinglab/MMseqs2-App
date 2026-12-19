@@ -33,10 +33,10 @@ export default {
     mixins: [ResultMixin],
     mounted() {
         this.$root.$on('downloadJSON', () => {
-            let data;
             if (this.ticket.startsWith('user-')) {
-                data = this.$root.userData;
-                download(data, `${`Foldseek_${dateTime()}.json`}`)
+                if (this.$root.userData) {
+                    download(this.$root.userData, `Foldseek_${dateTime()}.json`);
+                }
             } else {
                 this.fetchAllData();
             }

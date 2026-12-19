@@ -103,9 +103,11 @@ export default {
         hitScore(hit) {
             if (!hit.topHit) return -Infinity;
             const first = hit.topHit[0]
-            return this.mode == 0 ? first.score
+            const raw = this.mode == 0 ? first.score
                 : this.mode == 1 ? first.complexqtm
                 : first.idfscore
+            const num = Number(raw)
+            return Number.isFinite(num) ? num : -Infinity
         },
         rebuildBestHit() {
             this.isActive = false;

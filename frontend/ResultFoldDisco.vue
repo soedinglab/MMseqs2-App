@@ -335,11 +335,9 @@ export default {
             return addend + sheetHeight + colheadHeight
         },
         hasMoreClusters() {
-            for (const key in this.clusterInfoPerDb) {
-                const info = this.clusterInfoPerDb[key]
-                if (info.totalClusterCount > info.renderedClusterCount) return true
-            }
-            return false
+            if (this.selectedDatabases <= 0) return false
+            const info = this.clusterInfoPerDb[this.selectedDatabases - 1]
+            return Boolean(info && info.totalClusterCount > info.renderedClusterCount)
         }
     },
     mounted() {
@@ -366,12 +364,8 @@ export default {
         }
 
         this.$root.$on('downloadJSON', () => {
-            let data;
-            if (this.ticket.startsWith('user-')) {
-                data = this.$root.userData;
-                download(data, `${`Foldseek_${dateTime()}.json`}`)
-            } else {
-                this.fetchAllData();
+            if (this.ticket.startsWith('user-') && this.$root.userData) {
+                download(this.$root.userData, `Folddisco_${dateTime()}.json`)
             }
         })
         if (this.hits) {
@@ -407,6 +401,12 @@ export default {
                     this.selectedCountPerDb = obj2
                     this.dbToIdx = obj3
                     if (n !== o) {
+                        this.selectedCounts = 0
+                        this.selectedSets.clear()
+                        this.alignment = null
+                        this.targetPdb = null
+                        this.activeTarget = null
+                        this.clusterInfoPerDb = {}
                         this.tableStates = {}
                     }
 
@@ -473,18 +473,31 @@ export default {
             return args;
         },
         showAlignment(item, db, event) {
-            // throw new Error()
             if (this.alignment === item) {
                 this.closeAlignment();
             } else {
+                const reqId = (this.alnReqId = (this.alnReqId || 0) + 1);
+                const activeTarget = event?.target?.closest?.('.alignment-action') || null;
                 this.alignment = null;
                 this.targetPdb = null;
                 this.$nextTick(async () => {
+                    if (reqId !== this.alnReqId) return;
                     const entry = item.db === db ? item : Object.freeze({ ...item, db });
                     this.alignment = entry;
-                    this.targetPdb = await this.getTargetPdb(entry, db);
-                    this.activeTarget = event.target.closest('.alignment-action');
-                    this.alnBoxOffset = getAbsOffsetTop(this.activeTarget) + this.activeTarget.offsetHeight;
+                    this.activeTarget = activeTarget;
+                    if (activeTarget) {
+                        this.alnBoxOffset = getAbsOffsetTop(activeTarget) + activeTarget.offsetHeight;
+                    }
+                    try {
+                        const pdb = await this.getTargetPdb(entry, db);
+                        if (reqId !== this.alnReqId || this._isDestroyed) return;
+                        this.targetPdb = pdb;
+                    } catch (err) {
+                        if (reqId !== this.alnReqId || this._isDestroyed) return;
+                        console.error("Failed to fetch target PDB:", err);
+                        this.alignment = null;
+                        this.targetPdb = null;
+                    }
                 });
             }
         },
@@ -592,9 +605,9 @@ export default {
         },
         getSingleSelectionInfo() {
             const info = {}
-            if (this.selectedCounts != this.selectedSets.size && this.selectedCounts != 1) {
+            if (this.selectedCounts != this.selectedSets.size || this.selectedCounts != 1) {
                 console.error("Inconsistent set size and selected counts")
-                return
+                return { db: null, idx: -1 }
             }
             let db, idx
 
@@ -610,9 +623,9 @@ export default {
             return info
         },
         getMultipleSelectionInfo() {
-            if (this.selectedCounts != this.selectedSets.size && this.selectedCounts < 2) {
+            if (this.selectedCounts != this.selectedSets.size || this.selectedCounts < 2) {
                 console.error("Inconsistent set size and selected counts")
-                return
+                return []
             }
             
             const infos = [...this.selectedSets].map(e => {

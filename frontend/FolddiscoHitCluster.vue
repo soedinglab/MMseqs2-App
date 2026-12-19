@@ -39,6 +39,7 @@ import { splitAlphaNum } from './Utilities.js';
 
 function dbscan(points, epsilon = 1, minPoints = 2, distance = null) {
     const labels = new Array(points.length).fill(undefined);
+    const queued = new Uint8Array(points.length);
     let clusterId = 0;
     for (let i = 0; i < points.length; i++) {
         if (labels[i] !== undefined) {
@@ -54,8 +55,12 @@ function dbscan(points, epsilon = 1, minPoints = 2, distance = null) {
 
         clusterId++;
         labels[i] = clusterId;
+        queued[i] = 1;
 
-        const seedSet = [...neighbors];
+        const seedSet = [];
+        for (const n of neighbors) {
+            if (!queued[n]) { queued[n] = 1; seedSet.push(n); }
+        }
         while (seedSet.length) {
             const current = seedSet.pop();
             if (labels[current] === -1) {
@@ -70,7 +75,9 @@ function dbscan(points, epsilon = 1, minPoints = 2, distance = null) {
             labels[current] = clusterId;
             const currentNeighbors = regionQuery(points, current, epsilon, distance);
             if (currentNeighbors.length >= minPoints) {
-                seedSet.push(...currentNeighbors);
+                for (const n of currentNeighbors) {
+                    if (!queued[n]) { queued[n] = 1; seedSet.push(n); }
+                }
             }
         }
     }
