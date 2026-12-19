@@ -265,6 +265,7 @@ export default {
             this.tableStates = {};
             this.closeAlignment();
 
+            const reqId = (this.fetchReqId = (this.fetchReqId || 0) + 1);
             try {
                 let hits;
                 if (this.ticket.startsWith('user-')) {
@@ -273,8 +274,10 @@ export default {
                     this.$root.userData = null;
                     const response = await this.$axios.get(
                         "api/result/" + this.ticket + '/' + this.$route.params.entry);
+                    if (reqId !== this.fetchReqId || this._isDestroyed) return;
                     hits = parseResultsRiboseek(response.data);
                 }
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.setColorScheme(hits);
                 const frozen = freezeDeep(hits);
                 this.query = frozen.query
@@ -282,6 +285,7 @@ export default {
                 this.hits = frozen;
                 this.$nextTick(() => setTimeout(() => this.updateScrollOffsetArr(), 0));
             } catch (error) {
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.error = "Failed";
                 this.hits = null;
             }

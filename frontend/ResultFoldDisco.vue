@@ -713,6 +713,7 @@ export default {
         },
         async fetchData() {
             this.resetProperties();
+            const reqId = (this.fetchReqId = (this.fetchReqId || 0) + 1);
             try {
                 let hits;
                 if (this.ticket.startsWith('user-')) {
@@ -721,6 +722,7 @@ export default {
                 } else {
                     this.$root.userData = null;
                     const response = await this.$axios.get("api/result/folddisco/" + this.ticket); //Rachel: recover
+                    if (reqId !== this.fetchReqId || this._isDestroyed) return;
                     // const response = await this.$axios.get("api/result/folddisco/" + this.ticket, {
                     //     headers: {
                     //         'Cache-Control': 'no-cache'
@@ -735,9 +737,11 @@ export default {
                         throw new Error("No hits found");
                     }
                 }
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.setColorScheme(hits);
                 this.hits = freezeDeep(hits);
             } catch {
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.error = "Failed";
                 this.hits = null;
             }
@@ -746,11 +750,13 @@ export default {
                 const response = await this.$axios.get(`api/result/${this.ticket}/query`,{
                     transformResponse: [(d) => d]
                 });
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 // let query = {};
                 // query.pdb = response.data;
                 const query = response.data;
                 this.queryPdb = query
             } catch {
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.error = "Query not available"
                 this.queryPdb = null;
             }

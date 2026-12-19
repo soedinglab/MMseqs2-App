@@ -1,6 +1,7 @@
 <template>
 <div style="padding: 10px; height: inherit; width: 100%; overflow-y: auto;" ref="parentDiv">
     <canvas
+        ref="canvas"
         id="tree"
         :class="canvasClass"
         @click="handleClick"
@@ -53,7 +54,12 @@ function parseNewick(newick, order) {
     let tree = {};
     let current_node = tree;
     let headers = [];
+    let expectLength = false;
     for (let token of tokens) {
+        if (expectLength) {
+            expectLength = false;
+            continue;
+        }
         switch (token) {
             case '(': // new branch set
                 let branch = { height: 1 };
@@ -71,6 +77,9 @@ function parseNewick(newick, order) {
                 if (current_node.branches) {
                     current_node.height = countLeaves(current_node);
                 }
+                break;
+            case ':':
+                expectLength = true;
                 break;
             case ';':
                 break;
@@ -205,16 +214,19 @@ export default {
                     ? `${node.name.substring(0, this.maxHeaderChars)}…`
                     : node.name;
                 ctx.fillText(name, endX + 5, endY + 4);
+                this.renderedLeaves.push({ y: endY, name: node.name });
             }
         },
         clearTree() {
-            let canvas = document.getElementById('tree');
+            let canvas = this.$refs.canvas;
+            if (!canvas) return;
             let ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, canvas.width, canvas.height);
         },
         visualiseTree() {
-            let canvas = document.getElementById('tree');
-            if (!canvas) {
+            if (this._isDestroyed) return;
+            let canvas = this.$refs.canvas;
+            if (!canvas || !this.headers || this.headers.length === 0) {
                 return;
             }
             let ctx = canvas.getContext('2d');
@@ -251,11 +263,18 @@ export default {
             ctx.scale(ratio, ratio);
 
             ctx.font = this.fontNormal;
-            this.drawTree(ctx, this.tree, -5, this.headers.length * headerHeight, length, headerHeight, 0, 0, fullWidth);           
+            this.renderedLeaves = [];
+            this.drawTree(ctx, this.tree, -5, this.headers.length * headerHeight, length, headerHeight, 0, 0, fullWidth);
+            this.renderedLeaves.sort((a, b) => a.y - b.y);
             
             // Reposition tree if there is a clash with the parent container label
-            const imageData = ctx.getImageData(0, 0, this.labelWidth * ratio, this.labelHeight * ratio);
-            let clashDetected = imageData.data.some(v => v > 0);
+            const sampleW = Math.floor(this.labelWidth * ratio);
+            const sampleH = Math.floor(this.labelHeight * ratio);
+            let clashDetected = false;
+            if (sampleW > 0 && sampleH > 0 && canvas.width > 0 && canvas.height > 0) {
+                const imageData = ctx.getImageData(0, 0, Math.min(sampleW, canvas.width), Math.min(sampleH, canvas.height));
+                clashDetected = imageData.data.some(v => v > 0);
+            }
             if (clashDetected) {
                 canvas.style.position = 'relative'
                 canvas.style.top = `${this.labelHeight}px`
@@ -264,16 +283,19 @@ export default {
             }
         },
         handleClick(event) {
-            if (event.layerX > this.headerStartX) {
+            if (event.offsetX > this.headerStartX && this.headers.length > 0) {
                 const canvas = event.target;
                 const divHeight = canvas.height / this.headers.length;
-                const index = Math.floor(event.offsetY * window.devicePixelRatio / divHeight);
+                const row = Math.floor(event.offsetY * window.devicePixelRatio / divHeight);
+                if (row < 0 || row >= this.renderedLeaves.length) return;
+                const entryIdx = this.order.indexOf(this.renderedLeaves[row].name);
+                if (entryIdx < 0) return;
                 const status = (this.selection.length === 0 || event.altKey) ? "newStructureReference" : "newStructureSelection";
-                this.$emit(status, index);
+                this.$emit(status, entryIdx);
             }
         },
         handleMouseOver(event) {
-            this.isHovering = (event.layerX > this.headerStartX);
+            this.isHovering = (event.offsetX > this.headerStartX);
         },
         handleMouseLeave() {
             this.isHovering = false;

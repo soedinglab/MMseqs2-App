@@ -92,14 +92,14 @@ export function parseResultsListRiboseek(data) {
 }
 
 // Map 0-based indices in the alignment to corresponding 1-based indices in the structure
-export function makePositionMap(realStart, alnString) {
+export function makePositionMap(realStart, alnString, step = 1) {
   let map = Array(alnString.length);
   for (let i = 0, gaps = 0; i < alnString.length; i++) {
     if (alnString[i] === "-") {
       map[i] = null;
       gaps++;
     } else {
-      map[i] = realStart + i - gaps;
+      map[i] = realStart + (i - gaps) * step;
     }
   }
   return map;

@@ -98,9 +98,14 @@ export default {
         getQueryIndex(index) { return this.queryMap[index] },
         getTargetIndex(index) { return this.targetMap[index] },
         getFirstResidueNumber(map, i) {
-            let start = this.lineLen * (i - 1)
-            while (map[start] === null) start--
-            return map[start]
+            if (!map || map.length === 0) return '';
+            let start = Math.min(this.lineLen * (i - 1), map.length - 1);
+            let idx = start;
+            while (idx >= 0 && map[idx] == null) idx--;
+            if (idx >= 0) return map[idx];
+            idx = start + 1;
+            while (idx < map.length && map[idx] == null) idx++;
+            return idx < map.length ? map[idx] : '';
         },
         getQueryRowStartPos(i) { return this.getFirstResidueNumber(this.queryMap, i) },
         getTargetRowStartPos(i) { return this.getFirstResidueNumber(this.targetMap, i) },
@@ -115,7 +120,8 @@ export default {
             return res;
         },
         padNumber(nr, n, str){
-            return Array(n - String(nr).length + 1).join(str || '0') + nr
+            const text = nr == null ? '' : String(nr);
+            return Array(Math.max(1, n - text.length + 1)).join(str || '0') + text
         },
         onSelectStart(event, alnIndex, lineNo, side) {
             this.$emit('residueSelectStart', event, alnIndex, lineNo, side);

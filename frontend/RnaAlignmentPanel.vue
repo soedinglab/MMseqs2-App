@@ -36,7 +36,7 @@
         <div class="rna-structure-wrapper">
             <div>
                 <RnaStructureViewer
-                    :key="`rna-q-${alignment.id}`"
+                    :key="`rna-q-${queryName}-${querySequence.length}`"
                     :sequence="querySequence"
                     :name="queryName"
                     :highlightStart="queryHighlightStart"
@@ -87,10 +87,12 @@ export default {
             return new Array(Math.ceil(this.alignment.qAln.length / this.lineLen)).fill([undefined, undefined]);
         },
         queryMap() {
-            return makePositionMap(this.alignment.qStartPos, this.alignment.qAln);
+            const step = this.alignment.qStartPos > this.alignment.qEndPos ? -1 : 1;
+            return makePositionMap(this.alignment.qStartPos, this.alignment.qAln, step);
         },
         targetMap() {
-            return makePositionMap(this.alignment.dbStartPos, this.alignment.dbAln);
+            const step = this.alignment.dbStartPos > this.alignment.dbEndPos ? -1 : 1;
+            return makePositionMap(this.alignment.dbStartPos, this.alignment.dbAln, step);
         },
         // riboseek searches both strands
         strand() {

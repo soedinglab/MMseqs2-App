@@ -40,10 +40,10 @@ export function residueTextOffset(container, offset, defaultToEnd = false) {
         let length = 0;
         const children = Array.from(residues.childNodes).slice(0, offset);
         for (const child of children) length += child.textContent.length;
-        return length || (defaultToEnd ? residues.textContent.length : 0);
+        return length;
     }
 
-    return calculateOffset(container) + (defaultToEnd ? container.textContent.length : 0);
+    return calculateOffset(container) + (offset > 0 || defaultToEnd ? container.textContent.length : 0);
 }
 
 export function getResiduePointerOffset(event, span) {

@@ -85,40 +85,58 @@ export default {
         this.render();
     },
     beforeDestroy() {
+        this.isDestroyed = true;
+        this.predictToken = (this.predictToken || 0) + 1;
         this.teardown();
     },
     methods: {
         async predict() {
+            const token = (this.predictToken = (this.predictToken || 0) + 1);
             const seq = this.cleaned;
             this.error = '';
             this.structure = '';
+            this.renderedKey = null;
             if (seq.length === 0) {
+                this.loading = false;
                 this.teardown();
                 return;
             }
             this.loading = true;
             try {
                 const result = await fold(seq);
-                if (this.cleaned !== seq) {
-                    // sequence changed while we were folding
+                if (this.isDestroyed || token !== this.predictToken || this.cleaned !== seq) {
                     return;
                 }
                 this.structure = result.structure;
                 this.mfe = result.mfe;
             } catch (error) {
+                if (this.isDestroyed || token !== this.predictToken) {
+                    return;
+                }
                 this.error = 'Secondary structure prediction failed';
                 console.error(error);
             } finally {
-                this.loading = false;
+                if (!this.isDestroyed && token === this.predictToken) {
+                    this.loading = false;
+                }
             }
-            this.$nextTick(() => this.render());
+            this.$nextTick(() => {
+                if (!this.isDestroyed && token === this.predictToken) {
+                    this.render();
+                }
+            });
         },
         render() {
             const host = this.$refs.forna;
-            if (!host || !this.structure) {
+            if (this.isDestroyed || !host || !this.structure) {
+                return;
+            }
+            const renderKey = `${this.cleaned}:${this.structure}`;
+            if (this.container && this.renderedKey === renderKey) {
                 return;
             }
             this.teardown();
+            this.renderedKey = renderKey;
             this.container = new FornaContainer(host, {
                 applyForce: true,
                 allowPanningAndZooming: true,

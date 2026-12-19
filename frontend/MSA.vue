@@ -36,8 +36,8 @@
                         style="position: absolute; left: 0; top: 0; margin: 0; padding: 16px; z-index: 1;">Guide Tree</v-card-title>
                     <Tree
                         :newick="tree"
-                        :order="entries.map(e => e.name)"
-                        :selection="structureViewerSelection.map(i => entries[i].name)"
+                        :order="entryNames"
+                        :selection="selectedEntryNames"
                         :reference="structureViewerReference"
                         :labelWidth="treeLabelWidth"
                         :labelHeight="treeLabelHeight"
@@ -184,7 +184,6 @@ import interact from 'interactjs';
 import { MSAViewer } from 'msa-webgpu';
 import MSAConfig from './MSAConfig.vue';
 
-const position = {x: 0, y: 0}
 const PAGE_HEADER_HEIGHT = 48;
 const MSA_VIEWER_HEADER_WIDTH = 200;
 const LDDT_TRACK_DEFINITION = {
@@ -334,6 +333,7 @@ export default {
         }
     },
     mounted() {
+        this.floatingPosition = { x: 0, y: 0 };
         window.addEventListener("scroll", this.handleScroll);
         this.structureViewerSelection = this.entries.length > 1 ? [0, 1] : this.entries.length ? [0] : [];
         if (this.$refs.treeLabel) {
@@ -342,14 +342,24 @@ export default {
         }
         this.toggleView = this.toggleView.bind(this)
         this.$nextTick(() => {
-            setTimeout(() => {
-                this.initInteract()
-            }, 0)
+            if (this._isDestroyed) return;
+            this.interactTimer = setTimeout(() => {
+                this.interactTimer = null;
+                if (!this._isDestroyed) this.initInteract();
+            }, 0);
         })
         this.initMSAViewer();
     },
     beforeDestroy() {
         window.removeEventListener("scroll", this.handleScroll);
+        if (this.scrollRaf) {
+            window.cancelAnimationFrame(this.scrollRaf);
+            this.scrollRaf = 0;
+        }
+        if (this.interactTimer) {
+            clearTimeout(this.interactTimer);
+            this.interactTimer = null;
+        }
         this.unbindMSAPreviewMarkerScroll();
         this.unbindMSAViewerColumnToggle();
         this.floatingViewerInteract?.unset?.();
@@ -358,6 +368,14 @@ export default {
         this.msaViewer = null;
     },
     computed: {
+        entryNames() {
+            return this.entries.map(e => e.name);
+        },
+        selectedEntryNames() {
+            return this.structureViewerSelection
+                .filter(i => i >= 0 && i < this.entries.length)
+                .map(i => this.entries[i].name);
+        },
         gapThreshold: {
             get() {
                 return this.gapThresholdInner;
@@ -527,6 +545,7 @@ export default {
                     colormap: "viridis",
                     missingValue: -1
                 });
+                if (this.msaViewer !== viewer || this._isDestroyed) return;
                 await viewer.setConfig({
                     theme: { mode: this.getMSAViewerTheme().mode },
                     layout: {
@@ -545,6 +564,7 @@ export default {
                     },
                     rendering: { scheme: "lddt" },
                 });
+                if (this.msaViewer !== viewer || this._isDestroyed) return;
                 this.applyMSAViewerTheme();
                 viewer.addEventListener("error", (event) => {
                     console.error("MSAViewer error", event.detail?.error || event);
@@ -558,7 +578,7 @@ export default {
                     { source: this.makeFasta("aa"), format: "fasta", id: "sequence", label: "Sequence", alphabetId: "aa", },
                     { source: this.makeFasta("ss"), format: "fasta", id: "structure", label: "Structure", alphabetId: "3di", },
                 ], { activeId: "sequence" });
-                if (this.msaViewer !== viewer) return;
+                if (this.msaViewer !== viewer || this._isDestroyed) return;
                 this.syncMSAViewerState();
                 this.syncMSAViewerColumnVisibility();
                 this.syncMSAViewerRowStyles();
@@ -682,10 +702,10 @@ export default {
             }
             this.lastMSAViewerHoverColumn = rawColumn;
             const residueNumber = detail.sequenceResidueNumber;
-            const symbol = detail.symbol || entry.aa?.[rawColumn] || "";
-            const AA = oneToThree[symbol.toUpperCase()] || "";
-            const formatted = AA?.charAt(0) + AA?.toLowerCase().slice(1, 3)
-            const isGap = symbol === "-" || residueNumber == null;
+            const aaSymbol = entry.aa?.[rawColumn] || "";
+            const AA = oneToThree[aaSymbol.toUpperCase()] || "";
+            const formatted = AA ? AA.charAt(0) + AA.toLowerCase().slice(1, 3) : aaSymbol;
+            const isGap = aaSymbol === "-" || detail.symbol === "-" || residueNumber == null;
             if (isGap) {
                 this.clearStructurePreviewFromAlignment();
             } else {
@@ -699,7 +719,7 @@ export default {
                 x: detail.originalEvent?.clientX ?? this.cellHover.x,
                 y: detail.originalEvent?.clientY ?? this.cellHover.y,
                 name: entry.name || detail.record?.name || `Sequence ${rowIndex + 1}`,
-                alignmentRow: String(rowIndex),
+                alignmentRow: String(rowIndex + 1),
                 alignmentColumn: String(rawColumn + 1),
                 residueLabel: isGap
                     ? "Gap"
@@ -856,15 +876,19 @@ export default {
         handleScroll() {
             if (!this.scrollTicking) {
                 this.scrollTicking = true;
-                window.requestAnimationFrame(() => {
-                    this._doHandleScroll();
-                    this.scrollPositionTick++;
+                this.scrollRaf = window.requestAnimationFrame(() => {
+                    this.scrollRaf = 0;
                     this.scrollTicking = false;
+                    if (this._isDestroyed) return;
+                    this._doHandleScroll();
+                    if (this.cellHover.visible) {
+                        this.scrollPositionTick++;
+                    }
                 });
             }
         },
         _doHandleScroll() {
-            if (!!document.fullscreenElement) return
+            if (!!document.fullscreenElement || !this.$refs.topRow) return
 
             const topRowBottom = this.$refs.topRow.getBoundingClientRect().bottom
             const structureViewerEl = this.$refs.structViewer?.$el;
@@ -900,6 +924,7 @@ export default {
             const viewer = document.getElementById('floating-viewer')
             if (!viewer) return;
             const structureViewer = this.$refs.structViewer
+            const position = this.floatingPosition || (this.floatingPosition = { x: 0, y: 0 });
             this.floatingViewerInteract = interact(viewer).draggable({
                 allowFrom: '.drag-handle',
                 listeners: {
@@ -948,8 +973,11 @@ export default {
         },
         resetViewer() {
             const viewer = document.getElementById('floating-viewer')
-            position.x = 0
-            position.y = 0
+            if (!viewer) return;
+            if (this.floatingPosition) {
+                this.floatingPosition.x = 0
+                this.floatingPosition.y = 0
+            }
             viewer.style.width = this.$vuetify.breakpoint.smAndDown ? '300px' : '360px'
             viewer.style.height = this.$vuetify.breakpoint.smAndDown ? '310px' : '380px'
             viewer.style.transform = ''
@@ -1014,14 +1042,12 @@ export default {
             this.$refs.structViewer?.refreshScene?.()
         },
         clearStructurePreviewFromAlignment() {
+            if (this.previewColumn === -1 && this.previewStructureIndex === -1 && !this.structurePreviewMarker.visible) {
+                return;
+            }
             this.previewColumn = -1;
             this.previewStructureIndex = -1;
             this.structurePreviewMarker.visible = false;
-            this.$nextTick(() => {
-                setTimeout(() => {
-                    this.$refs.structViewer?.refreshScene?.();
-                });
-            });
         },
         previewStructureFromAlignment(idx, rowIndex) {
             if (!this.structureViewerSelection.includes(rowIndex)) {
@@ -1031,11 +1057,6 @@ export default {
             this.previewColumn = Number(idx);
             this.previewStructureIndex = rowIndex;
             this.structurePreviewMarker.visible = false;
-            this.$nextTick(() => {
-                setTimeout(() => {
-                    this.$refs.structViewer?.refreshScene?.();
-                });
-            });
         },
         changePreview(idx, fromStruct=false) {
             this.previewStructureIndex = -1;
@@ -1043,30 +1064,18 @@ export default {
                 if (this.previewColumn >= 0 ) {
                     this.previewColumn = -1
                     this.structurePreviewMarker.visible = false
-                    this.$nextTick(() => {
-                        setTimeout(()=> {
-                            this.$refs.structViewer?.refreshScene?.()
-                        })
-                    })
-
                 }
             } else {
                 this.previewColumn = Number(idx)
 
                 if (fromStruct) {
                     this.$nextTick(() => {
-                        setTimeout(()=>{
-                            this.$refs.structViewer?.refreshScene?.()
-                            this.updateStructurePreviewMarker()
-                        })
+                        this.updateStructurePreviewMarker()
                     })
                 } else {
                     this.$nextTick(() => {
-                        setTimeout(()=>{
-                            this.$refs.structViewer?.refreshScene?.()
-                            this.updateStructurePreviewMarker()
-                            this.$refs.structViewer?.moveView?.(Number(idx))
-                        })
+                        this.updateStructurePreviewMarker()
+                        this.$refs.structViewer?.moveView?.(Number(idx))
                     })
                 }
 

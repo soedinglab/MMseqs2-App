@@ -91,7 +91,6 @@ import { download, downloadBlob, dateTime, freezeDeep, tryFixName } from './Util
 import { entryChainMap } from './lib/alignmentColumns.js';
 import makeZip from './lib/zip.js'
 import MSA from './MSA.vue';
-import MSAView from './MSAView.vue';
 import Panel from './Panel.vue';
 import NavigationButton from './NavigationButton.vue';
 import SelectToSendPanelFoldMason from './SelectToSendPanelFoldMason.vue';
@@ -100,7 +99,7 @@ import NameField from './NameField.vue';
 export default {
     name: 'ResultFoldMason',
     tool: 'foldmason',
-    components: { MSA, MSAView, Panel, NavigationButton, SelectToSendPanelFoldMason, NameField},
+    components: { MSA, Panel, NavigationButton, SelectToSendPanelFoldMason, NameField},
     data() {
         return {
             ticket: "",
@@ -116,11 +115,12 @@ export default {
             download(this.msaData, "foldmason.json");
         })
         this.$root.$on('downloadMSA', () => {
+            if (!this.msaData) return;
             let encoder = new TextEncoder();
             let zip_file = makeZip([
                 { name: 'foldmason_aa.fa', data: encoder.encode(this.formatMSA('aa')) },
                 { name: 'foldmason_ss.fa', data: encoder.encode(this.formatMSA('ss')) },
-                { name: 'foldmason.nw',    data: encoder.encode(this.msaData.tree) },
+                { name: 'foldmason.nw',    data: encoder.encode(this.msaData.tree || '') },
             ]);
             downloadBlob(zip_file, "foldmason.zip");
         })
@@ -162,6 +162,8 @@ export default {
             this.ticket = this.$route.params.ticket;
             this.error = "";
             this.msaData = null;
+            this.selectedReference = 0;
+            this.selectedColumns = [];
         },
         formatMSA(alphabet) {
             if (!this.msaData) return;
@@ -169,6 +171,7 @@ export default {
         },
         async fetchData() {
             this.resetProperties();
+            const reqId = (this.fetchReqId = (this.fetchReqId || 0) + 1);
             try {
                 let data;
                 if (this.ticket.startsWith('user-')) {
@@ -181,8 +184,11 @@ export default {
                         throw new Error("No MSA returned");
                     }
                 }
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 for (const entry of data.entries || []) {
-                    if (!entry || entry.offsets || Object.isFrozen(entry)) continue;
+                    if (!entry || entry.offsets || Object.isFrozen(entry)) {
+                        continue;
+                    }
                     if (/-_-_-_/.test(entry.name)) {
                         entry.suffix = entry.name.split("-_-_-_")[1];
                     }
@@ -191,6 +197,7 @@ export default {
                 }
                 this.msaData = freezeDeep(data);
             } catch {
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.error = "Failed";
                 this.msaData = null;
             }

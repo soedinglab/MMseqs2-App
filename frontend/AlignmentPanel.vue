@@ -26,7 +26,7 @@
                     @click="clearAllSelection"
                     :disabled="hasSelection"
                 >
-                    {{ (alignments[0].hasOwnProperty("complexu")) ? "Clear all selections" : "Clear selection" }}&nbsp;
+                    {{ (alignments.length > 0 && alignments[0].hasOwnProperty("complexu")) ? "Clear all selections" : "Clear selection" }}&nbsp;
                     <v-icon style="width: 16px;">{{ $MDI.CloseCircle }}</v-icon>
                 </v-btn>
             </div>
@@ -71,7 +71,7 @@
         </div>
         <div v-if=" $APP == 'foldseek'" class="alignment-structure-wrapper">
             <MolstarStructureViewer
-                v-if="alignments.length > 0 && 'tCa' in alignments[0]"
+                v-if="alignments.length > 0 && (structureMode === 'interface' || 'tCa' in alignments[0])"
                 :key="`struc2-${alignments[0].id}`"
                 class="structure-panel"
                 :scene="foldseekResult"
@@ -229,6 +229,7 @@ export default {
         async prepareStructureViewer() {
             if (__APP__ !== 'foldseek') return;
 
+            const reqId = (this.structureReqId = (this.structureReqId || 0) + 1);
             const enteringInterfaceMode = this.structureMode === 'interface'
                 && this.foldseekStructureInput?.structureMode !== 'interface';
 
@@ -241,6 +242,7 @@ export default {
                 isLocal: this.$LOCAL,
                 structureMode: this.structureMode,
             });
+            if (this._isDestroyed || reqId !== this.structureReqId) return;
 
             this.foldseekStructureInput = freezeDeep(input);
             if (enteringInterfaceMode) {
@@ -408,8 +410,22 @@ export default {
             this.queryMaps = Object.freeze(this.alignments.map(a => Object.freeze(makePositionMap(a.qStartPos, a.qAln))));
             this.targetMaps = Object.freeze(this.alignments.map(a => Object.freeze(makePositionMap(a.dbStartPos, a.dbAln))));
         },
+        bindWindowPointerUp() {
+            if (this.onWindowPointerUp) return;
+            this.onWindowPointerUp = () => this.onResiduePointerUp(null, 0, 0, this.selectingSide || 'target');
+            window.addEventListener('pointerup', this.onWindowPointerUp);
+            window.addEventListener('pointercancel', this.onWindowPointerUp);
+        },
+        unbindWindowPointerUp() {
+            if (!this.onWindowPointerUp) return;
+            window.removeEventListener('pointerup', this.onWindowPointerUp);
+            window.removeEventListener('pointercancel', this.onWindowPointerUp);
+            this.onWindowPointerUp = null;
+        },
         onResidueSelectStart(event, alnIndex, lineNo, side = 'target') {
             this.isSelecting = true;
+            this.selectingSide = side;
+            this.bindWindowPointerUp();
             this.clearHover();
             const wrapper = this.$el.querySelector(".alignment-wrapper-outer");
             wrapper?.classList.remove("inselection-query", "inselection-target");
@@ -417,21 +433,25 @@ export default {
         },
         onResiduePointerDown() {
             this.isPointerDown = true;
+            this.bindWindowPointerUp();
             this.clearHover();
         },
         onResiduePointerUp(event, targetAlnIndex, targetLineNo, side = 'target') {
+            this.unbindWindowPointerUp();
+            const activeSide = this.selectingSide || side;
+            this.selectingSide = null;
             if (!this.isSelecting) {
-                this.clearSelection(side, targetAlnIndex);
+                if (event) this.clearSelection(side, targetAlnIndex);
                 window.getSelection().removeAllRanges();
                 this.isPointerDown = false;
                 return;
             }
             const selection = window.getSelection();
-            const chunks = this.getSelectedChunks(selection, side);
+            const chunks = this.getSelectedChunks(selection, activeSide);
 
             // For structure: aln Id, start in sequence, selection length
             for (let [ alnId, { seqStart, seqLength } ] of chunks) {
-                if (side === 'query') {
+                if (activeSide === 'query') {
                     this.queryStructureHighlights.splice(alnId, 1, [seqStart, seqLength]);
                 } else {
                     this.structureHighlights.splice(alnId, 1, [seqStart, seqLength]);
@@ -714,8 +734,12 @@ export default {
     watch: {
         alignments() {
             this.updateMaps();
+            this.clearHover();
+            this.tmAlignResults = null;
+            this.setEmptyHighlight();
+            this.setEmptyStructureHighlight();
             this.prepareStructureViewer();
-            this.$nextTick(() => this.setObservedContainerWidth(this.resizeTarget()?.clientWidth));
+            this.$nextTick(() => { if (!this._isDestroyed) this.updateAdaptiveLineLen(); });
         },
         hits() {
             this.prepareStructureViewer();
@@ -730,6 +754,7 @@ export default {
     async mounted() {
         this.prepareStructureViewer();
         this.$nextTick(() => {
+            if (this._isDestroyed) return;
             this.measureResidueCharWidth();
             this.setObservedContainerWidth(this.resizeTarget()?.clientWidth);
             if (typeof ResizeObserver !== 'undefined') {
@@ -746,6 +771,7 @@ export default {
         });
     },
     beforeDestroy() {
+        this.unbindWindowPointerUp();
         this.clearHoverFocusTimer();
         if (this.resizeObserver) this.resizeObserver.disconnect();
         if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);

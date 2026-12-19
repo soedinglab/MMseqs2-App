@@ -77,6 +77,7 @@ export default {
         },
         async fetchData() {
             this.resetProperties();
+            const reqId = (this.fetchReqId = (this.fetchReqId || 0) + 1);
             try {
                 let hits;
                 if (this.ticket.startsWith('user-')) {
@@ -85,6 +86,7 @@ export default {
                 } else {
                     this.$root.userData = null;
                     const response = await this.$axios.get("api/result/" + this.ticket + '/' + this.$route.params.entry + '?format=brief');
+                    if (reqId !== this.fetchReqId || this._isDestroyed) return;
                     const data = response.data;
                     this.searchType = data.type;
                     if (data.alignments == null || data.alignments.length > 0) {
@@ -93,9 +95,11 @@ export default {
                         throw new Error("No hits found");
                     }
                 }
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.setColorScheme(hits);
                 this.hits = freezeDeep(hits);
             } catch {
+                if (reqId !== this.fetchReqId || this._isDestroyed) return;
                 this.error = "Failed";
                 this.hits = null;
             }
