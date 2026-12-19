@@ -7,6 +7,7 @@
         :toolbar="toolbar"
         :bgColorLight="bgColorLight"
         :bgColorDark="bgColorDark"
+        :showTooltip="showTooltip"
         @makeImage="handleMakeImage"
         @makeCIF="handleMakeCIF"
         @sceneEvent="handleSceneEvent"
@@ -48,6 +49,7 @@ export default {
         selectedColumns: { type: Array, default: () => [] },
         previewColumn: { type: Number, required: false, default: -1 },
         previewStructureIndex: { type: Number, required: false, default: -1 },
+        showTooltip: { type: Boolean, default: true },
     },
     computed: {
         sceneInput() {

@@ -3,6 +3,7 @@
     <div class="molstar-structure-wrapper" ref="structurepanel">
         <slot name="overlay" />
         <StructureViewerTooltip
+            v-if="showTooltip || isFullscreen"
             attach=".molstar-structure-wrapper"
             :isFullscreen="isFullscreen"
         />
@@ -53,6 +54,7 @@ export default {
         toolbar: { type: Object, default: () => ({}) },
         bgColorLight: { type: String, default: 'white' },
         bgColorDark: { type: String, default: '#1E1E1E' },
+        showTooltip: { type: Boolean, default: true },
     },
     data: () => ({
         isFullscreen: false,

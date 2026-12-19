@@ -45,7 +45,7 @@
 <script>
 export default {
     props: {
-        attach: { type: String, required: true },
+        attach: { type: [String, Boolean], default: false },
         isFullscreen: { type: Boolean, default: false }
     },
     computed: {

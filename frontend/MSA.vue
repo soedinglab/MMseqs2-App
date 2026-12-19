@@ -34,6 +34,7 @@
                     <v-card-title
                         ref="treeLabel"
                         style="position: absolute; left: 0; top: 0; margin: 0; padding: 16px; z-index: 1;">Guide Tree</v-card-title>
+                    <TreeTooltip />
                     <Tree
                         :newick="tree"
                         :order="entryNames"
@@ -49,8 +50,12 @@
             <v-col class="flex-col" cols="12" md="5" sm="8">
                 <v-card class="fill-height" style="position: relative; padding-top: 54px;">
                     <v-card-title style="position: absolute; left: 0; top: 0; margin: 0; padding: 16px; z-index: 1;">Structure</v-card-title>
+                    <div v-if="!showViewerCondition" style="position: absolute; top: 20px; right: 16px; z-index: 2;">
+                        <StructureViewerTooltip />
+                    </div>
                     <div style="padding: 10px; height: 100%; width: 100%;" ref="originalWrapper">
                         <StructureViewerMSA
+                            :showTooltip="showViewerCondition"
                             :entries="entries"
                             :selection="structureViewerSelection"
                             :reference="structureViewerReference"
@@ -177,7 +182,9 @@
 
 <script>
 import StructureViewerMSA from './StructureViewerMSA.vue';
+import StructureViewerTooltip from './StructureViewerTooltip.vue';
 import Tree from './Tree.vue';
+import TreeTooltip from './TreeTooltip.vue';
 import { debounce, tryFixName, mockPDB, oneToThree, getResidueIndices } from './Utilities.js'
 import { entryChainMap } from './lib/alignmentColumns.js';
 import interact from 'interactjs';
@@ -243,7 +250,9 @@ export default {
     components: {
         MSAConfig,
         StructureViewerMSA,
-        Tree
+        StructureViewerTooltip,
+        Tree,
+        TreeTooltip
     },
     props: {
         entries: [],
