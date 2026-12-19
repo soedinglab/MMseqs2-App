@@ -257,6 +257,24 @@ async function run() {
             await page.locator('tbody tr.hit .alignment-action button, tbody tr.hit td button').first().click();
             await page.waitForTimeout(1500);
             assert.ok(await page.locator('.molstar-structure-canvas').count() > 0);
+
+            // Open full Mol* in a new tab, verify BroadcastChannel delivery and close cleanup
+            const [molstarPage] = await Promise.all([
+                context.waitForEvent('page'),
+                page.locator('button[title="Open in Mol*"]').click(),
+            ]);
+            molstarPage.on('pageerror', (err) => errors.push(`MOLSTAR PAGEERROR: ${err.message}`));
+            molstarPage.on('console', (msg) => {
+                if (msg.type() === 'error') errors.push(`MOLSTAR CONSOLE: ${msg.text()}`);
+            });
+            await molstarPage.waitForFunction(
+                () => window.__molstarViewer?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length >= 1,
+                { timeout: 20000 },
+            );
+            await page.locator('button[title="Add structure to Mol*"]').waitFor({ state: 'visible', timeout: 10000 });
+            await molstarPage.close();
+            await page.locator('button[title="Open in Mol*"]').waitFor({ state: 'visible', timeout: 10000 });
+
             await page.reload({ waitUntil: 'networkidle' });
             await page.waitForTimeout(400);
         } finally {

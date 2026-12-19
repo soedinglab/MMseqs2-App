@@ -1,4 +1,4 @@
-import { structuresToCif } from './structureExport.js';
+import { compressResiduesByChain, exportStructureEntries, structuresToCif } from './structureExport.js';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import {
     addUniformRepresentation,
@@ -206,6 +206,44 @@ function makeCIF(state) {
     ]);
 }
 
+function motifComponent(label, motif, color, alpha = 1) {
+    const chains = compressResiduesByChain(
+        parseMotif(motif).residues.map(({ chain, residue }) => ({ chain, seq: residue })),
+    );
+    if (!Object.keys(chains).length) return null;
+    return { label, type: 'ball-and-stick', color, alpha, typeParams: { sizeFactor: MotifRadius }, chains };
+}
+
+function exportEntries(state, input) {
+    const split = splitQueryMotif(input?.alignment?.queryresidues, input?.alignment?.targetresidues);
+    const targetLabel = (input?.alignment?.target || 'target').replace(/\.(pdb|cif)$/i, '');
+    return exportStructureEntries([
+        {
+            id: `folddisco-query:${input?.alignment?.queryresidues || ''}:${input?.queryPdb?.length || 0}`,
+            label: 'query',
+            structure: state.query?.cell?.obj?.data,
+            style: {
+                baseColor: QueryLightColor,
+                extraComponents: [
+                    motifComponent('Motif', split.matched, QueryColor, 1),
+                    motifComponent('Motif (unmatched)', split.unmatched, QueryColor, UnmatchedAlpha),
+                ].filter(Boolean),
+            },
+        },
+        {
+            id: `folddisco-target:${input?.alignment?.dbkey || input?.alignment?.target || targetLabel}`,
+            label: targetLabel,
+            structure: state.target?.cell?.obj?.data,
+            style: {
+                baseColor: TargetLightColor,
+                extraComponents: [
+                    motifComponent('Motif', input?.alignment?.targetresidues, TargetColor, 1),
+                ].filter(Boolean),
+            },
+        },
+    ]);
+}
+
 export const folddiscoResult = {
     async update(plugin, state, input) {
         const key = `${input.alignment?.dbkey || input.alignment?.target}:${input.alignment?.queryresidues}:${input.alignment?.targetresidues}`;
@@ -237,5 +275,9 @@ export const folddiscoResult = {
 
     async makeCIF(plugin, state) {
         return makeCIF(state);
+    },
+
+    async exportEntries(plugin, state, input) {
+        return exportEntries(state, input);
     },
 };

@@ -30,6 +30,7 @@
                         :disableResetButton="false"
                         :disableSpinButton="false"
                         :disableFullscreenButton="true"
+                        :disableMolstarButton="true"
                         @resetView="$emit('resetView')"
                         @toggleSpin="$emit('toggleSpin')"
                     />

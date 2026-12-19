@@ -13,7 +13,7 @@ export function getChainName(name, { full = false } = {}) {
     return chain || 'A';
 }
 
-function getAccession(name) {
+export function getAccession(name) {
     if (!name || /_v[0-9]+$/.test(name)) return name;
     const pos = name.lastIndexOf('_');
     return pos !== -1 ? name.substring(0, pos) : name;

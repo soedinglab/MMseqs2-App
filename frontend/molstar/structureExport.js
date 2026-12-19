@@ -155,8 +155,9 @@ export async function structuresToCif(items) {
     }
 
     if (!atomSite.items) return '';
+    const blockName = present.length === 1 ? cifBlockName(present[0].name) : 'merged';
     return [
-        'data_merged',
+        `data_${blockName}`,
         '#',
         ...writeLoop('entity', ['id', 'type', 'pdbx_description'], entities),
         ...writeLoop('entity_poly', ['entity_id', 'type', 'pdbx_strand_id'], entityPolys),
@@ -166,6 +167,48 @@ export async function structuresToCif(items) {
         ...writeLoop('atom_site', atomSite.items, atomSite.rows),
         '',
     ].join('\n');
+}
+
+function cifBlockName(name) {
+    const clean = String(name || '').trim().replace(/\s+/g, '_').replace(/[^\x21-\x7E]/g, '');
+    return clean || 'merged';
+}
+
+/** Export individual structures with metadata into per-structure mmCIF entries. */
+export async function exportStructureEntries(items) {
+    const entries = [];
+    for (const item of items || []) {
+        if (!item?.structure) {
+            continue;
+        }
+        const cif = await structuresToCif([{ name: item.label, structure: item.structure }]);
+        if (cif) entries.push({ id: item.id, label: item.label, style: item.style, cif });
+    }
+    return entries;
+}
+
+/** Compress { chain, seq } residue pairs into { [chain]: [[start, end], ...] } ranges. */
+export function compressResiduesByChain(pairs) {
+    const byChain = new Map();
+    for (const { chain, seq } of pairs || []) {
+        if (!chain || !Number.isFinite(seq)) {
+            continue;
+        }
+        if (!byChain.has(chain)) byChain.set(chain, []);
+        byChain.get(chain).push(seq);
+    }
+    const result = {};
+    for (const [chain, nums] of byChain.entries()) {
+        nums.sort((a, b) => a - b);
+        const ranges = [];
+        for (const n of nums) {
+            const last = ranges[ranges.length - 1];
+            if (!last || n > last[1] + 1) ranges.push([n, n]);
+            else if (n > last[1]) last[1] = n;
+        }
+        if (ranges.length) result[chain] = ranges;
+    }
+    return result;
 }
 
 function isPresent(value) {

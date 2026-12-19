@@ -25,6 +25,7 @@ if (['mmseqs', 'foldseek', 'foldmason'].includes(frontendApp) == false) {
     process.exit(1);
 }
 
+const crypto = require('crypto');
 const fs = require('fs');
 const parsePo = require('./build-tools/po-reader');
 const appStrings = {
@@ -35,6 +36,55 @@ const appStrings = {
 
 function NullPlugin() { }
 NullPlugin.prototype.apply = function () { };
+
+class EmitStandaloneMolstarPlugin {
+    constructor({ sri = false, appName = 'Foldseek' } = {}) {
+        this.sri = sri;
+        this.appName = appName;
+    }
+    apply(compiler) {
+        const htmlSrc = path.resolve(__dirname, './molstar/molstar.html');
+        const jsSrc = path.resolve(__dirname, '../node_modules/molstar/build/viewer/molstar.js');
+        const lightCssSrc = path.resolve(__dirname, '../node_modules/molstar/build/viewer/molstar.css');
+        const darkCssSrc = path.resolve(__dirname, '../node_modules/molstar/build/viewer/theme/dark.css');
+        const integrityOf = (buf) => this.sri
+            ? ['sha256', 'sha384'].map(alg => `${alg}-${crypto.createHash(alg).update(buf).digest('base64')}`).join(' ')
+            : '';
+
+        compiler.hooks.thisCompilation.tap('EmitStandaloneMolstarPlugin', (compilation) => {
+            compilation.hooks.processAssets.tap(
+                {
+                    name: 'EmitStandaloneMolstarPlugin',
+                    stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
+                },
+                () => {
+                    const hashOf = (buf) => webpack.util.createHash(compilation.outputOptions.hashFunction)
+                        .update(buf).digest('hex').slice(0, 20);
+                    const emitHashed = (src, ext) => {
+                        const buf = fs.readFileSync(src);
+                        const name = `${hashOf(buf)}.${ext}`;
+                        compilation.fileDependencies.add(src);
+                        compilation.emitAsset(name, new webpack.sources.RawSource(buf), { minimized: true, immutable: true });
+                        return { href: `/${name}`, integrity: integrityOf(buf) };
+                    };
+
+                    const js = emitHashed(jsSrc, 'js');
+                    const lightCss = emitHashed(lightCssSrc, 'css');
+                    const darkCss = emitHashed(darkCssSrc, 'css');
+                    const jsAttr = js.integrity ? ` src="${js.href}" integrity="${js.integrity}" crossorigin="anonymous"` : ` src="${js.href}"`;
+                    const html = fs.readFileSync(htmlSrc, 'utf8')
+                        .replace('__MOLSTAR_CSS_LIGHT__', JSON.stringify(lightCss))
+                        .replace('__MOLSTAR_CSS_DARK__', JSON.stringify(darkCss))
+                        .replace(' src="__MOLSTAR_JS__"', jsAttr)
+                        .replace('__MOLSTAR_APP_NAME__', JSON.stringify(this.appName));
+
+                    compilation.fileDependencies.add(htmlSrc);
+                    compilation.emitAsset('molstar.html', new webpack.sources.RawSource(html), { minimized: true });
+                }
+            );
+        });
+    }
+}
 
 module.exports = (env, argv) => {
     const isProduction = argv.mode === 'production';
@@ -194,6 +244,8 @@ module.exports = (env, argv) => {
                 new MiniCssExtractPlugin({
                     filename: isElectron ? 'style.css' : '[contenthash:20].css',
                 }) : new NullPlugin(),
+            !isLocal && !isElectron && frontendApp !== 'mmseqs' ?
+                new EmitStandaloneMolstarPlugin({ sri: isProduction, appName: appStrings[frontendApp]["APP_NAME"] }) : new NullPlugin(),
             new SubresourceIntegrityPlugin({
                 enabled: isProduction && !isElectron,
                 hashFuncNames: ['sha256', 'sha384']

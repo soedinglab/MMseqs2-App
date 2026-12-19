@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mol* Viewer</title>
+    <script type="text/javascript">
+        (function () {
+            var isDark = new URLSearchParams(window.location.search).get('theme') === 'dark';
+            var css = isDark ? __MOLSTAR_CSS_DARK__ : __MOLSTAR_CSS_LIGHT__;
+            var link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.type = 'text/css';
+            link.href = css.href;
+            if (css.integrity) {
+                link.integrity = css.integrity;
+                link.crossOrigin = 'anonymous';
+            }
+            document.head.appendChild(link);
+        })();
+    </script>
+    <style>
+        html, body, #app { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        #empty-hint { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 20; }
+        #empty-hint.hidden { display: none; }
+        #empty-hint .card { background: rgba(24, 24, 28, 0.82); color: #f3f4f6; padding: 16px 22px; border-radius: 8px; font-size: 14px; line-height: 1.5; text-align: center; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25); }
+        #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(10px); background: rgba(24, 24, 28, 0.88); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13px; pointer-events: none; opacity: 0; transition: opacity 0.2s, transform 0.2s; z-index: 30; max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #toast.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+    <div id="empty-hint">
+        <div class="card">
+            Waiting for structures&hellip;<br />
+            <small style="opacity: 0.78;">Use <strong>Open / Add to Mol*</strong> from the results tab, or drop a PDB/mmCIF file here.</small>
+        </div>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script type="text/javascript" src="__MOLSTAR_JS__"></script>
+    <script type="text/javascript">
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+            const isDark = params.get('theme') === 'dark';
+            const appName = params.get('app') || __MOLSTAR_APP_NAME__;
+            const emptyHint = document.getElementById('empty-hint');
+            const toastEl = document.getElementById('toast');
+            const channel = new BroadcastChannel('foldseek-molstar');
+            const loadedRefs = new Map();
+            let toastTimer = null;
+            let viewer = null;
+            let loadQueue = Promise.resolve();
+
+            function showToast(text) {
+                toastEl.textContent = text;
+                toastEl.classList.add('visible');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2500);
+            }
+
+            function pruneDeletedRefs() {
+                const cells = viewer?.plugin?.state?.data?.cells;
+                if (!cells) return;
+                for (const [id, ref] of loadedRefs) {
+                    if (!cells.has(ref)) loadedRefs.delete(id);
+                }
+            }
+
+            function structureCount() {
+                return viewer?.plugin?.managers?.structure?.hierarchy?.current?.structures?.length || 0;
+            }
+
+            function updateChrome() {
+                pruneDeletedRefs();
+                const count = structureCount();
+                if (count > 0) emptyHint.classList.add('hidden');
+                document.title = count > 0 ? `Mol* (${count}) — ${appName}` : `Mol* Viewer — ${appName}`;
+            }
+
+            function matchesChains(chainId, seqId, chains) {
+                const spec = chains[chainId];
+                if (!spec) return false;
+                if (spec === true) return true;
+                return spec.some(([start, end]) => seqId >= start && seqId <= end);
+            }
+
+            function bundleForChains(structure, chains, invert) {
+                const { Queries, StructureElement, StructureProperties, StructureQuery, StructureSelection } = molstar.lib.structure;
+                const loci = !chains
+                    ? StructureElement.Loci.all(structure)
+                    : StructureSelection.toLociWithSourceUnits(StructureQuery.run(
+                        Queries.generators.atoms({
+                            residueTest: ({ element }) => {
+                                const chain = StructureProperties.chain.auth_asym_id(element) || StructureProperties.chain.label_asym_id(element);
+                                const hit = matchesChains(chain, StructureProperties.residue.auth_seq_id(element), chains);
+                                return invert ? !hit : hit;
+                            },
+                        }),
+                        structure,
+                    ));
+                return StructureElement.Loci.isEmpty(loci) ? null : StructureElement.Bundle.fromLoci(loci);
+            }
+
+            function buildLayers(structure, items, mapItem) {
+                const layers = [];
+                for (const item of items || []) {
+                    const bundle = bundleForChains(structure, item.chains, Boolean(item.invert));
+                    const layer = bundle && mapItem(item, bundle);
+                    if (layer) layers.push(layer);
+                }
+                return layers;
+            }
+
+            async function applyEntryStyle(preset, style) {
+                const structureRef = preset?.structureProperties || preset?.structure;
+                const structure = structureRef?.cell?.obj?.data;
+                if (!style || !structure) return;
+
+                const { StateTransforms } = molstar.lib.plugin;
+                const reprRefs = Object.values(preset.representation?.representations || {}).map(r => r?.ref).filter(Boolean);
+                const overpaints = buildLayers(structure, style.overpaints, (item, bundle) =>
+                    Number.isInteger(item?.color) ? { bundle, color: item.color, clear: false } : null);
+                const transparencies = buildLayers(structure, style.transparencies, (item, bundle) =>
+                    Number.isFinite(item?.value) ? { bundle, value: item.value } : null);
+
+                if (reprRefs.length && (overpaints.length || transparencies.length)) {
+                    const update = viewer.plugin.state.data.build();
+                    for (const ref of reprRefs) {
+                        if (overpaints.length) {
+                            update.to(ref).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { kind: 'element-loci', layers: overpaints });
+                        }
+                        if (transparencies.length) {
+                            update.to(ref).apply(StateTransforms.Representation.TransparencyStructureRepresentation3DFromBundle, { kind: 'element-loci', layers: transparencies });
+                        }
+                    }
+                    await update.commit({ doNotUpdateCurrent: true });
+                }
+
+                for (const comp of style.extraComponents || []) {
+                    const bundle = bundleForChains(structure, comp.chains, false);
+                    if (!bundle) {
+                        continue;
+                    }
+                    const component = await viewer.plugin.state.data.build()
+                        .to(structureRef)
+                        .apply(StateTransforms.Model.StructureSelectionFromBundle, { bundle, label: comp.label || 'Selection' })
+                        .commit();
+                    if (!component?.ref) {
+                        continue;
+                    }
+                    const repr = await viewer.plugin.builders.structure.representation.addRepresentation(component, {
+                        type: comp.type || 'ball-and-stick',
+                        typeParams: { alpha: comp.alpha ?? 1, ...(comp.typeParams || {}) },
+                        color: 'uniform',
+                        colorParams: { value: comp.color },
+                    });
+                    if (comp.pickable === false && repr?.cell?.obj?.data?.repr?.setState) {
+                        repr.cell.obj.data.repr.setState({ pickable: false });
+                    }
+                }
+            }
+
+            async function addEntry(entry) {
+                pruneDeletedRefs();
+                if (!entry?.cif || (entry.id && loadedRefs.has(entry.id))) return false;
+
+                const label = entry.label || entry.id || 'structure';
+                const raw = await viewer.plugin.builders.data.rawData({ data: entry.cif, label });
+                const trajectory = await viewer.plugin.builders.structure.parseTrajectory(raw, 'mmcif');
+                const preset = await viewer.plugin.builders.structure.hierarchy.applyPreset(trajectory, 'default', {
+                    representationPresetParams: Number.isInteger(entry.style?.baseColor)
+                        ? { theme: { globalName: 'uniform', globalColorParams: { value: entry.style.baseColor } } }
+                        : undefined,
+                });
+                await applyEntryStyle(preset, entry.style);
+                if (entry.id && raw?.ref) loadedRefs.set(entry.id, raw.ref);
+                return true;
+            }
+
+            channel.onmessage = ({ data: msg }) => {
+                if (!msg || !viewer) return;
+                if (msg.type === 'ping') {
+                    pruneDeletedRefs();
+                    channel.postMessage({ type: 'pong', reqId: msg.reqId });
+                    return;
+                }
+                if (msg.type !== 'add-structures') return;
+
+                channel.postMessage({ type: 'received', reqId: msg.reqId });
+                loadQueue = loadQueue.then(async () => {
+                    let added = 0;
+                    let skipped = 0;
+                    const labels = [];
+                    for (const entry of msg.entries || []) {
+                        try {
+                            if (await addEntry(entry)) {
+                                added += 1;
+                                if (entry.label) labels.push(entry.label);
+                            } else {
+                                skipped += 1;
+                            }
+                        } catch (err) {
+                            console.error('Failed to load structure into Mol*:', entry?.label, err);
+                        }
+                    }
+                    updateChrome();
+                    if (added > 0) showToast(labels.length === 1 ? `Added ${labels[0]}` : `Added ${added} structures`);
+                    else if (skipped > 0) showToast('Already loaded in Mol*');
+                    channel.postMessage({ type: 'ack', reqId: msg.reqId, added, skipped });
+                });
+            };
+
+            window.addEventListener('pagehide', () => {
+                channel.postMessage({ type: 'closing' });
+                channel.close();
+            });
+
+            document.title = `Mol* Viewer — ${appName}`;
+            molstar.Viewer.create('app', {
+                layoutIsExpanded: true,
+                layoutShowControls: true,
+                layoutShowRemoteState: false,
+                layoutShowSequence: true,
+                layoutShowLog: false,
+                layoutShowLeftPanel: true,
+                collapseLeftPanel: true,
+                viewportShowExpand: false,
+                viewportShowSelectionMode: true,
+                viewportShowAnimation: true,
+                viewportBackgroundColor: isDark ? '#1e1e1e' : '#ffffff',
+            }).then((instance) => {
+                viewer = instance;
+                window.__molstarViewer = instance;
+                instance.plugin.state.data.events.object.created.subscribe(updateChrome);
+                instance.plugin.state.data.events.object.removed.subscribe(updateChrome);
+                updateChrome();
+                channel.postMessage({ type: 'ready' });
+            }).catch((err) => {
+                console.error('Failed to initialize Mol* viewer:', err);
+                emptyHint.querySelector('.card').textContent = 'Failed to initialize Mol* viewer.';
+            });
+        })();
+    </script>
+</body>
+</html>

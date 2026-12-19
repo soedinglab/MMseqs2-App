@@ -6,12 +6,19 @@
             attach=".molstar-structure-wrapper"
             :isFullscreen="isFullscreen"
         />
+        <div v-if="molstarNotice" class="molstar-notice" role="status" aria-live="polite">
+            {{ molstarNotice }}
+        </div>
         <StructureViewerToolbar
             v-bind="toolbar"
             :isFullscreen="isFullscreen"
             :isSpinning="isSpinning"
+            :disableMolstarButton="!canOpenMolstar"
+            :molstarTabOpen="molstarTabOpen"
+            :molstarBusy="molstarBusy"
             @makeImage="handleMakeImage"
             @makeCIF="handleMakeCIF"
+            @openMolstar="handleOpenMolstar"
             @resetView="handleResetView"
             @toggleFullscreen="handleToggleFullscreen"
             @toggleSpin="handleToggleSpin"
@@ -32,6 +39,7 @@ import { Color } from 'molstar/lib/mol-util/color';
 import StructureViewerToolbar from '../StructureViewerToolbar.vue';
 import StructureViewerTooltip from '../StructureViewerTooltip.vue';
 import { applyViewerCanvasProps, captureViewportPng, createStructurePlugin, parseColor, setCanvasSpin } from './molstarViewer.js';
+import { openOrSendToMolstar, subscribeMolstarTab } from './molstarChannel.js';
 
 export default {
     name: 'MolstarStructureViewer',
@@ -49,6 +57,9 @@ export default {
     data: () => ({
         isFullscreen: false,
         isSpinning: true,
+        molstarTabOpen: false,
+        molstarBusy: false,
+        molstarNotice: '',
     }),
     beforeCreate() {
         this.plugin = null;
@@ -59,12 +70,21 @@ export default {
         this.initPromise = null;
         this.updateQueue = Promise.resolve();
         this.resizeObserver = null;
+        this.unsubscribeMolstar = null;
+        this.molstarNoticeTimer = null;
         this.isDisposed = false;
         this.isDisposing = false;
     },
     computed: {
         bgColor() {
             return this.$vuetify.theme.dark ? this.bgColorDark : this.bgColorLight;
+        },
+        canOpenMolstar() {
+            return !__LOCAL__
+                && !__ELECTRON__
+                && __APP__ !== 'mmseqs'
+                && typeof BroadcastChannel !== 'undefined'
+                && Boolean(this.scene?.exportEntries);
         },
     },
     watch: {
@@ -83,6 +103,11 @@ export default {
     async mounted() {
         window.addEventListener('resize', this.handleResize, { passive: true });
         document.addEventListener('fullscreenchange', this.handleFullscreenChange);
+        if (this.canOpenMolstar) {
+            this.unsubscribeMolstar = subscribeMolstarTab((open) => {
+                this.molstarTabOpen = open;
+            });
+        }
         this.initPromise = this.initialisePlugin();
         await this.initPromise;
         if (this.isDisposed) return;
@@ -108,6 +133,12 @@ export default {
 
             window.removeEventListener('resize', this.handleResize);
             document.removeEventListener('fullscreenchange', this.handleFullscreenChange);
+            this.unsubscribeMolstar?.();
+            this.unsubscribeMolstar = null;
+            if (this.molstarNoticeTimer) {
+                clearTimeout(this.molstarNoticeTimer);
+                this.molstarNoticeTimer = null;
+            }
             this.resizeObserver?.disconnect();
             this.resizeObserver = null;
             this.clickSubscription?.unsubscribe();
@@ -323,6 +354,37 @@ export default {
             const cif = await this.scene?.makeCIF?.(this.plugin, this.sceneState, this.sceneInput);
             this.$emit('makeCIF', cif);
         },
+        showMolstarNotice(message) {
+            this.molstarNotice = message;
+            clearTimeout(this.molstarNoticeTimer);
+            this.molstarNoticeTimer = setTimeout(() => { this.molstarNotice = ''; }, 2400);
+        },
+        async handleOpenMolstar() {
+            if (this.molstarBusy || !this.plugin || !this.canOpenMolstar) return;
+            this.molstarBusy = true;
+            try {
+                const result = await openOrSendToMolstar(
+                    () => this.scene.exportEntries(this.plugin, this.sceneState, this.sceneInput),
+                    { dark: this.$vuetify.theme.dark, appName: __TITLE__ },
+                );
+                if (this.isDisposed) return;
+                if (!result.ok) {
+                    if (result.reason === 'popup-blocked') {
+                        this.showMolstarNotice('Popup blocked — allow popups to open Mol*');
+                    } else if (result.reason !== 'empty') {
+                        this.showMolstarNotice('Could not send structure to Mol* tab');
+                    }
+                } else if (!result.openedNewTab) {
+                    if (result.added > 0) {
+                        this.showMolstarNotice(result.added === 1 ? 'Added to Mol* tab' : `Added ${result.added} structures to Mol* tab`);
+                    } else if (result.skipped > 0) {
+                        this.showMolstarNotice('Already in Mol* tab');
+                    }
+                }
+            } finally {
+                if (!this.isDisposed) this.molstarBusy = false;
+            }
+        },
     },
 };
 </script>
@@ -359,5 +421,21 @@ export default {
     width: 100% !important;
     height: 100% !important;
     border-radius: 2px;
+}
+
+.molstar-notice {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    transform: translateX(-50%);
+    background: rgba(24, 24, 28, 0.85);
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    line-height: 1.4;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 3;
 }
 </style>

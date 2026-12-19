@@ -20,6 +20,18 @@
         <span v-if="isFullscreen">&nbsp;Save image</span>
     </v-btn>
     <v-btn
+        v-if="!disableMolstarButton"
+        v-bind="toolbarButtonProps"
+        :disabled="molstarBusy"
+        @click="$emit('openMolstar')"
+        :title="molstarButtonTitle"
+    >
+        <v-icon v-bind="toolbarIconProps" :color="molstarTabOpen ? 'primary' : undefined">
+            {{ molstarTabOpen ? $MDI.LayersPlus : $MDI.OpenInNew }}
+        </v-icon>
+        <span v-if="isFullscreen">&nbsp;{{ molstarTabOpen ? 'Add to Mol*' : 'Open in Mol*' }}</span>
+    </v-btn>
+    <v-btn
         v-if="!disableQueryButton"
         v-bind="toolbarButtonProps"
         @click="$emit('toggleQuery')"
@@ -139,6 +151,7 @@ export default {
         disableArrowButton: { type: Boolean, default: false },
         disableResetButton: { type: Boolean, default: false },
         disableFullscreenButton: { type: Boolean, default: false },
+        disableMolstarButton: { type: Boolean, default: false },
         cifButtonLabel: { type: String, default: null },
         pdbButtonLabel: { type: String, default: 'Save PDB' },
         // Accepts a single color string OR an array of colors.
@@ -156,6 +169,8 @@ export default {
         interfaceToggle: { type: Boolean, default: false },
         separationToggle: { type: Boolean, default: false },
         separateStructures: { type: Boolean, default: false },
+        molstarTabOpen: { type: Boolean, default: false },
+        molstarBusy: { type: Boolean, default: false },
     },
     computed: {
         structureFileButtonDisabled: function() {
@@ -166,6 +181,11 @@ export default {
         },
         structureFileIcon: function() {
             return this.cifButtonLabel ? this.$MDI.SaveCIF : this.$MDI.SavePDB;
+        },
+        molstarButtonTitle: function() {
+            return this.molstarTabOpen
+                ? 'Add structure to Mol*'
+                : 'Open in Mol*';
         },
         toolbarIconProps: function() {
             return this.isFullscreen ? { right: true } : {};

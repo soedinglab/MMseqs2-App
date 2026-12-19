@@ -1,6 +1,6 @@
 import { OrderedSet } from 'molstar/lib/mol-data/int';
 import { Mat4 } from 'molstar/lib/mol-math/linear-algebra';
-import { structuresToCif } from './structureExport.js';
+import { compressResiduesByChain, exportStructureEntries, structuresToCif } from './structureExport.js';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { tmalign, parseMatrix as parseTMMatrix } from 'tmalign-wasm';
 import { pulchra } from 'pulchra-wasm';
@@ -434,6 +434,43 @@ function makeCIF(state) {
     })));
 }
 
+function maskedResiduesByChain(entry, mask = []) {
+    const pairs = [];
+    let residueIndex = 0;
+    for (let i = 0; i < (entry?.aa?.length || 0); i++) {
+        if (entry.aa[i] === '-') {
+            continue;
+        }
+        residueIndex += 1;
+        if (mask[i] !== 0) {
+            continue;
+        }
+        const chain = entry.chains?.[residueIndex] || 'A';
+        const seq = Number(entry.resns?.[residueIndex] || residueIndex);
+        pairs.push({ chain, seq });
+    }
+    return compressResiduesByChain(pairs);
+}
+
+function exportEntries(state, input) {
+    const refIndex = input?.reference ?? 0;
+    return exportStructureEntries(Array.from(state.structures?.values?.() || [], (item) => {
+        const label = item.entry?.name || `structure_${item.index}`;
+        const isRef = item.index === refIndex;
+        const maskedChains = maskedResiduesByChain(item.entry, input?.mask);
+        return {
+            id: `foldmason:${refIndex}:${label}`,
+            label,
+            structure: item.structure?.cell?.obj?.data,
+            style: {
+                baseColor: isRef ? ReferenceColor : RegularColor,
+                overpaints: Object.keys(maskedChains).length ? [{ color: MaskColor, chains: maskedChains }] : [],
+                transparencies: isRef ? [] : [{ value: 0.3 }],
+            },
+        };
+    }));
+}
+
 export const foldmasonResult = {
     async update(plugin, state, input) {
         await updateStructures(plugin, state, input);
@@ -463,5 +500,9 @@ export const foldmasonResult = {
 
     async makeCIF(plugin, state) {
         return makeCIF(state);
+    },
+
+    async exportEntries(plugin, state, input) {
+        return exportEntries(state, input);
     },
 };

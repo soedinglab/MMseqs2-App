@@ -2,7 +2,8 @@ import { Vec3 } from 'molstar/lib/mol-math/linear-algebra';
 import { StructureElement } from 'molstar/lib/mol-model/structure';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms';
-import { structuresToCif } from './structureExport.js';
+import { compressResiduesByChain, exportStructureEntries, structuresToCif } from './structureExport.js';
+import { getAccession } from './foldseekData.js';
 import {
     addUniformRepresentation,
     addRepresentationToSet,
@@ -186,29 +187,32 @@ async function buildFoldseekRepresentations(plugin, state, structure, side, inpu
     return stateEntry;
 }
 
+function chainSurfaceTypeParams(alpha) {
+    return {
+        alpha,
+        visuals: ['structure-gaussian-surface-mesh'],
+        quality: 'higher',
+        smoothness: 1.5,
+        density: 0.5,
+        bumpFrequency: 0,
+        bumpAmplitude: 0,
+        transparentBackfaces: 'off',
+        ignoreHydrogens: true,
+        ignoreLight: true,
+        doubleSided: false,
+        flipSided: false,
+        flatShaded: false,
+        material: {
+            metalness: 0,
+            roughness: 1,
+            bumpiness: 0,
+        },
+    };
+}
+
 async function addQuerySurfaces(plugin, state, structure, input) {
-    const defaultAlpha = input.chainSurfaceAlpha ?? 0.14;
+    const typeParams = chainSurfaceTypeParams(input.chainSurfaceAlpha ?? 0.14);
     const promises = alignmentChains(state, 'query').map(async (chain, i) => {
-        const typeParams = {
-            alpha: defaultAlpha,
-            visuals: ['structure-gaussian-surface-mesh'],
-            quality: 'higher',
-            smoothness: 1.5,
-            density: 0.5,
-            bumpFrequency: 0,
-            bumpAmplitude: 0,
-            transparentBackfaces: 'off',
-            ignoreHydrogens: true,
-            ignoreLight: true,
-            doubleSided: false,
-            flipSided: false,
-            flatShaded: false,
-            material: {
-                metalness: 0,
-                roughness: 1,
-                bumpiness: 0,
-            },
-        };
         const label = `query-${chain}-chain-surface`;
         const surface = await addUniformRepresentation(
             plugin,
@@ -781,6 +785,88 @@ function makeCIF(state) {
     ]);
 }
 
+function foldseekEntryLabel(input, side) {
+    const alignments = input?.alignments || [];
+    const first = alignments[0]?.[side] || '';
+    if (!first) return side;
+    if (input?.structureMode === 'multimer' || input?.structureMode === 'interface' || alignments.length > 1) {
+        return getAccession(first) || first;
+    }
+    return first;
+}
+
+function residuePair(residue, fallbackChain) {
+    return {
+        chain: residue.authChain || residue.chain || fallbackChain,
+        seq: residue.authResidue ?? residue.labelResidue,
+    };
+}
+
+function foldseekStyle(state, input, side) {
+    if (input?.structureMode === 'interface') {
+        const entries = state[side]?.entries || [];
+        const baseColor = entries[0]?.interfaceColor ?? (side === 'query' ? 0x90caf9 : 0x0d47a1);
+        const overpaints = entries.map(entry => ({ color: entry.interfaceColor, chains: { [entry.chain]: true } }));
+        const pairs = [];
+        for (const selection of state.interfaceSelections?.[side]?.values?.() || []) {
+            for (const residue of selection.residues?.values?.() || []) pairs.push(residuePair(residue));
+        }
+        const interfaceChains = compressResiduesByChain(pairs);
+        return {
+            baseColor,
+            overpaints,
+            transparencies: Object.keys(interfaceChains).length
+                ? [{ value: state[side]?.contextTransparency ?? 0.7, chains: interfaceChains, invert: true }]
+                : [],
+        };
+    }
+
+    const pairs = [];
+    for (const map of state.alignmentMaps?.[side] || []) {
+        for (const [pos, residue] of map.toStructure.entries()) {
+            if (pos >= map.start && pos <= map.end) pairs.push(residuePair(residue, map.chain));
+        }
+    }
+    const alignedChains = compressResiduesByChain(pairs);
+    const extraComponents = input?.structureMode === 'multimer' && side === 'query'
+        ? alignmentChains(state, 'query').map((chain, i) => ({
+            label: `Chain ${chain} Surface`,
+            type: 'gaussian-surface',
+            color: ChainSurfaceColors[i % ChainSurfaceColors.length],
+            alpha: input.chainSurfaceAlpha ?? 0.14,
+            typeParams: chainSurfaceTypeParams(input.chainSurfaceAlpha ?? 0.14),
+            chains: { [chain]: true },
+            pickable: false,
+        }))
+        : [];
+    return {
+        baseColor: input?.[`${side}UnalignedColor`] || (side === 'query' ? 0xa5cff5 : 0xffe699),
+        overpaints: Object.keys(alignedChains).length
+            ? [{ color: input?.[`${side}Color`] || (side === 'query' ? 0x1e88e5 : 0xffc107), chains: alignedChains }]
+            : [],
+        extraComponents,
+    };
+}
+
+function exportEntries(state, input) {
+    const queryLabel = foldseekEntryLabel(input, 'query');
+    const targetLabel = foldseekEntryLabel(input, 'target');
+    return exportStructureEntries([
+        {
+            id: input?.query?.id || `foldseek-query:${queryLabel}`,
+            label: queryLabel,
+            structure: state.query?.structure?.cell?.obj?.data,
+            style: foldseekStyle(state, input, 'query'),
+        },
+        {
+            id: input?.target?.id || `foldseek-target:${targetLabel}`,
+            label: targetLabel,
+            structure: state.interfaceTargetBase?.cell?.obj?.data || state.target?.structure?.cell?.obj?.data,
+            style: foldseekStyle(state, input, 'target'),
+        },
+    ]);
+}
+
 export const foldseekResult = {
     diffInput,
 
@@ -843,5 +929,9 @@ export const foldseekResult = {
 
     async makeCIF(plugin, state) {
         return makeCIF(state);
+    },
+
+    async exportEntries(plugin, state, input) {
+        return exportEntries(state, input);
     },
 };
