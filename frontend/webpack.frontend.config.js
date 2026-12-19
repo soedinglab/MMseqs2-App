@@ -253,14 +253,6 @@ module.exports = (env, argv) => {
                         reuseExistingChunk: true,
                         enforce: true
                     },
-                    workerGroup: {
-                        test: /TMAlignWorker\.js$/,
-                        name: 'tmworker',
-                        chunks: 'all',
-                        priority: -15,
-                        reuseExistingChunk: true,
-                        enforce: true
-                    },
                     frontend: {
                         name: 'frontend',
                         chunks: 'all',
