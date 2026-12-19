@@ -1,5 +1,5 @@
 <template>
-<v-tooltip open-delay="300" top :attach="attach" nudge-left="25" background-color="transparent">
+<v-tooltip open-delay="300" bottom :attach="attach" nudge-left="25" background-color="transparent">
     <template v-slot:activator="{ on }">
         <v-icon :light="isFullscreen" v-on="on" style="position: absolute; z-index: 999; right: 0;">{{ $MDI.HelpCircleOutline }}</v-icon>
     </template>

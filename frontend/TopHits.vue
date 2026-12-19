@@ -110,6 +110,9 @@ export default {
             return Number.isFinite(num) ? num : -Infinity
         },
         rebuildBestHit() {
+            if (this.isActive && this.$refs.thumbnailViewer) {
+                this.$refs.thumbnailViewer.clearActiveViewer();
+            }
             this.isActive = false;
             this.viewerSpinning = false;
             const topHits = this.hits.results.map(
@@ -157,13 +160,11 @@ export default {
 
             if (this.isActive) {
                 // Clicking the card again deactivates
+                if (this.$refs.thumbnailViewer) {
+                    this.$refs.thumbnailViewer.clearActiveViewer();
+                }
                 this.isActive = false;
                 this.viewerSpinning = false;
-                this.$nextTick(() => {
-                    if (this.$refs.thumbnailViewer) {
-                        this.$refs.thumbnailViewer.clearActiveViewer();
-                    }
-                });
                 return;
             }
 

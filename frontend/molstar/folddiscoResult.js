@@ -49,8 +49,13 @@ function parseMotif(value = '') {
         const item = raw.trim();
         if (!item || item === '_') continue;
         const [chain, numeric] = splitAlphaNum(item);
+        if (!chain || !numeric) {
+            continue;
+        }
         const residue = Number(numeric);
-        if (!chain || !Number.isFinite(residue)) continue;
+        if (!Number.isFinite(residue)) {
+            continue;
+        }
         const key = `${chain}:${residue}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -61,21 +66,9 @@ function parseMotif(value = '') {
 }
 
 function splitAlphaNum(str) {
-    const value = String(str || '');
-    const len = value.length;
-    let i = 0;
-    while (i < len) {
-        const cc = value.charCodeAt(i);
-        if (cc >= 48 && cc <= 57) break;
-        i++;
-    }
-    let j = i;
-    while (j < len) {
-        const cc = value.charCodeAt(j);
-        if (cc < 48 || cc > 57) break;
-        j++;
-    }
-    return [value.slice(0, i), value.slice(i, j)];
+    const value = String(str || '').split(':')[0];
+    const match = /^([A-Za-z0-9]+?)(-?\d+)$/.exec(value);
+    return match ? [match[1], match[2]] : ['', ''];
 }
 
 function motifExpression(motif) {

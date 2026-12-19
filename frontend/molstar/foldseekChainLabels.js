@@ -242,13 +242,12 @@ function structureChainAnchors(structureRef) {
             if (seen.has(residueKey)) continue;
             seen.add(residueKey);
 
-            const point = Vec3.transformMat4(Vec3(), [
-                StructureProperties.atom.x(loc),
-                StructureProperties.atom.y(loc),
-                StructureProperties.atom.z(loc),
-            ], unit.conformation.operator.matrix);
             if (!residuesByChain.has(chain)) residuesByChain.set(chain, []);
-            residuesByChain.get(chain).push({ x: point[0], y: point[1], z: point[2] });
+            residuesByChain.get(chain).push({
+                x: StructureProperties.atom.x(loc),
+                y: StructureProperties.atom.y(loc),
+                z: StructureProperties.atom.z(loc),
+            });
         }
     }
 

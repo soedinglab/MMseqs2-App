@@ -39,17 +39,19 @@ const FoldseekArrowsShape = StateTransformer.builderFactory('foldseek')({
     },
 });
 
+const ArrowsShapeRef = 'foldseek-arrows-shape';
+
 export async function setArrows(plugin, state, input, { force = false } = {}) {
     if (input?.structureMode === 'interface' || input?.structuresSeparated || !input?.showArrows || !state.query || !state.target) {
         if (state.arrows?.ref) {
-            await plugin.state.data.build().delete(state.arrows.ref).commit();
+            await plugin.state.data.build().delete(ArrowsShapeRef).commit();
             state.arrows = null;
         }
         return;
     }
 
     if (state.arrows?.ref && force) {
-        await plugin.state.data.build().delete(state.arrows.ref).commit();
+        await plugin.state.data.build().delete(ArrowsShapeRef).commit();
         state.arrows = null;
     }
     if (state.arrows?.ref) return;
@@ -63,6 +65,7 @@ export async function setArrows(plugin, state, input, { force = false } = {}) {
             pairs,
             color: Color(input.arrowColor || 0x00ffff),
         }, {
+            ref: ArrowsShapeRef,
             tags: ['foldseek-arrows'],
             state: { isCollapsed: true },
         })

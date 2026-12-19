@@ -3,7 +3,7 @@
     <div class="molstar-structure-wrapper" ref="structurepanel">
         <slot name="overlay" />
         <StructureViewerTooltip
-            attach=".molstar-structure-panel"
+            attach=".molstar-structure-wrapper"
             :isFullscreen="isFullscreen"
         />
         <StructureViewerToolbar
@@ -114,10 +114,6 @@ export default {
             this.clickSubscription = null;
             this.hoverSubscription?.unsubscribe();
             this.hoverSubscription = null;
-            if (this.canvas) {
-                this.canvas.removeEventListener('pointerdown', this.handlePointerInteraction);
-                this.canvas.removeEventListener('wheel', this.handlePointerInteraction);
-            }
 
             if (this.initPromise) {
                 try {
@@ -125,6 +121,11 @@ export default {
                 } catch (e) {
                     // Initialization may fail if the component is destroyed mid-mount.
                 }
+            }
+
+            if (this.canvas) {
+                this.canvas.removeEventListener('pointerdown', this.handlePointerInteraction);
+                this.canvas.removeEventListener('wheel', this.handlePointerInteraction);
             }
 
             try {
@@ -145,7 +146,7 @@ export default {
                 } catch (e) {
                     // The plugin state may already be partially disposed during teardown.
                 }
-                plugin.dispose({ doNotForceWebGLContextLoss: true });
+                plugin.dispose();
             }
 
             this.sceneState = {};
@@ -164,8 +165,9 @@ export default {
                     const change = this.scene.diffInput
                         ? this.scene.diffInput(previous, next)
                         : null;
-                    applyViewerCanvasProps(this.plugin, this.scene?.canvasProps?.(next, this.sceneState) || {});
-                    this.setBackground(this.bgColor);
+                    if (this.scene?.canvasProps) {
+                        applyViewerCanvasProps(this.plugin, this.scene.canvasProps(next, this.sceneState) || {});
+                    }
                     await this.scene.update(this.plugin, this.sceneState, next, previous, change);
                     this.$emit('sceneState', this.sceneState);
                 })
@@ -177,6 +179,7 @@ export default {
         },
         async initialisePlugin() {
             await this.$nextTick();
+            if (this.isDisposed || !this.$refs.canvas || !this.$refs.viewport) return;
             this.canvas = this.$refs.canvas;
             const rect = this.$refs.viewport.getBoundingClientRect();
             this.canvas.width = Math.max(1, Math.floor(rect.width));
@@ -184,7 +187,7 @@ export default {
             this.canvas.addEventListener('pointerdown', this.handlePointerInteraction, { passive: true });
             this.canvas.addEventListener('wheel', this.handlePointerInteraction, { passive: true });
 
-            this.plugin = await createStructurePlugin(this.canvas, this.$refs.viewport, {
+            const plugin = await createStructurePlugin(this.canvas, this.$refs.viewport, {
                 renderer: {
                     highlightColor: Color(0xff40ff),
                     highlightStrength: 0.5,
@@ -198,6 +201,11 @@ export default {
                     selectEdgeStrength: 0.85,
                 },
             });
+            if (this.isDisposed) {
+                plugin.dispose();
+                return;
+            }
+            this.plugin = plugin;
 
             this.setBackground(this.bgColor);
             this.setSpin(this.isSpinning);
@@ -246,10 +254,14 @@ export default {
             setCanvasSpin(this.plugin, enabled);
         },
         handleResize() {
-            this.plugin?.canvas3d?.handleResize();
+            if (this.plugin?.handleResize) {
+                this.plugin.handleResize();
+            } else {
+                this.plugin?.canvas3d?.handleResize();
+            }
         },
         handleFullscreenChange() {
-            this.isFullscreen = Boolean(document.fullscreenElement);
+            this.isFullscreen = document.fullscreenElement === this.$refs.structurepanel;
             this.$nextTick(this.handleResize);
         },
         handleToggleFullscreen() {

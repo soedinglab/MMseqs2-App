@@ -246,10 +246,10 @@ async function applyFoldseekVisualState(plugin, state, stateEntry, input, side, 
         (state.alignmentMaps?.[side] || []).map(map => atomGroupExpressionForFoldseekRange(state, side, map.index, map.start, map.end)),
     ) || all;
     const alignedChainsExpression = mergeExpressions(alignmentChains(state, side).map(chain => chainExpression(chain))) || all;
-    const visibleExpression = mode === 1 || (mode !== 0 && side === 'query' && (input?.queryChain || input?.structureMode === 'multimer'))
-        ? alignedChainsExpression
-        : (mode === 0 ? alignedExpression : all);
-    const hiddenExpression = mode === 2 && !(side === 'query' && (input?.queryChain || input?.structureMode === 'multimer'))
+    const visibleExpression = mode === 0
+        ? alignedExpression
+        : (mode === 1 ? alignedChainsExpression : all);
+    const hiddenExpression = mode === 2
         ? null
         : MS.struct.modifier.exceptBy({ 0: all, by: visibleExpression });
     const overpaintLoci = lociFromStructureExpression(stateEntry.structure, alignedExpression);
@@ -293,7 +293,7 @@ function focusVisibleStructure(plugin, stateEntry, options = {}) {
             minRadius: 3,
         });
     } else {
-        plugin.managers.camera.reset();
+        plugin.managers.camera.reset(undefined, options.durationMs);
     }
 }
 
@@ -716,7 +716,7 @@ function focusInterfaceStructures(plugin, state, options = {}) {
             minRadius: 3,
         });
     } else {
-        plugin.managers.camera.reset();
+        plugin.managers.camera.reset(undefined, options.durationMs);
     }
 }
 
@@ -843,6 +843,10 @@ export const foldseekResult = {
     },
 
     resetView(plugin, state, input, options = {}) {
+        if (input?.structureMode === 'interface') {
+            focusInterfaceStructures(plugin, state, options);
+            return;
+        }
         focusVisibleStructure(plugin, state?.target || state?.query, options);
     },
 

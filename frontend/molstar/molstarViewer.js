@@ -155,6 +155,9 @@ export async function captureViewportPng(plugin, configure, taskName = 'Generate
 
     try {
         return await plugin.runTask(Task.create(taskName, async (ctx) => {
+            if (screenshot.cropParams.auto) {
+                await screenshot.getPreview(ctx);
+            }
             await screenshot.draw(ctx);
             return canvasToBlob(screenshot.canvas, 'image/png');
         }));

@@ -157,6 +157,8 @@ async function buildTarget(ctx) {
 
         if (Number.isInteger(alignment.tCa) && Number.isInteger(alignment.tSeq)) {
             const idx = alignment.tCa;
+            tSeq = null;
+            tCa = null;
             if (idx !== lastIdx) {
                 const response = await ctx.axios.get(
                     `api/result/${ctx.route.params.ticket}/${ctx.route.params.entry}?format=brief&index=${idx}&database=${alignment.db}`,
@@ -172,7 +174,9 @@ async function buildTarget(ctx) {
             }
         }
 
-        if (!tSeq || !tCa) continue;
+        if (typeof tSeq !== 'string' || typeof tCa !== 'string' || !tSeq || !tCa) {
+            continue;
+        }
 
         // Foldseek target CA/sequence data is numbered from the beginning of
         // the target. Keep that numbering so dbStartPos/dbEndPos select the

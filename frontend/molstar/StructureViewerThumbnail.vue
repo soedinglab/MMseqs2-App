@@ -75,7 +75,7 @@ export default {
             return this.plugin;
         },
 
-        async disposePlugin() {
+        async disposePlugin({ forceContextLoss = false } = {}) {
             const plugin = this.plugin;
             this.plugin = null;
             this.sceneState = {};
@@ -85,7 +85,7 @@ export default {
             } catch (e) {
                 // Ignore teardown errors when plugin state is partially disposed.
             }
-            plugin.dispose?.({ doNotForceWebGLContextLoss: true });
+            plugin.dispose?.(forceContextLoss ? undefined : { doNotForceWebGLContextLoss: true });
         },
 
         resizeTo(width, height) {
@@ -164,6 +164,8 @@ export default {
 
             const scene = this.mode === 2 ? folddiscoResult : foldseekResult;
             const sceneInput = this.thumbnailSceneInput(input);
+            this.lastScene = scene;
+            this.lastSceneInput = sceneInput;
             await scene.update(this.plugin, this.sceneState, sceneInput);
             this.fitScene(scene, sceneInput);
             await drawStableFrame(this.plugin);
@@ -287,28 +289,29 @@ export default {
 
         async setActiveViewer(targetEl) {
             if (this.destroyed) return;
+            const sessionId = (this.activeSessionId = (this.activeSessionId || 0) + 1);
             this.enqueueOperation(async () => {
-                if (this.isActive || this.destroyed) return;
+                if (this.isActive || this.destroyed || sessionId !== this.activeSessionId || !targetEl?.isConnected) return;
                 this.stopActiveViewerInteraction();
-                await this.mountActiveViewer(targetEl);
+                await this.mountActiveViewer(targetEl, sessionId);
             });
             await this.operationQueue;
         },
 
-        async mountActiveViewer(targetEl) {
-            if (this.destroyed) return;
+        async mountActiveViewer(targetEl, sessionId) {
+            if (this.destroyed || sessionId !== this.activeSessionId || !targetEl?.isConnected) return;
             this.isActive = true;
             this.moveViewportTo(targetEl, '100%', '100%');
 
             try {
                 await this.ensurePlugin();
-                if (this.destroyed || !this.plugin) {
+                if (this.destroyed || !this.plugin || sessionId !== this.activeSessionId || !targetEl.isConnected) {
                     await this.restoreOffscreenViewer();
                     return;
                 }
                 this.resizeTo('100%', '100%');
                 const rendered = await this.renderScene();
-                if (!rendered || this.destroyed || !this.plugin) {
+                if (!rendered || this.destroyed || !this.plugin || sessionId !== this.activeSessionId || !targetEl.isConnected) {
                     await this.restoreOffscreenViewer();
                     return;
                 }
@@ -332,7 +335,7 @@ export default {
         },
 
         clearActiveViewer() {
-            if (!this.isActive) return;
+            this.activeSessionId = (this.activeSessionId || 0) + 1;
             this.enqueueOperation(() => this.restoreOffscreenViewer());
         },
 
@@ -358,13 +361,21 @@ export default {
         },
 
         handleResetView() {
+            if (this.lastScene?.resetView && this.lastSceneInput) {
+                this.lastScene.resetView(this.plugin, this.sceneState, this.lastSceneInput);
+                return;
+            }
             this.plugin?.managers?.camera?.reset();
         },
     },
     watch: {
         thumbnailItem() {
             this.thumbnailRendered = false;
-            this.scheduleRender();
+            if (this.isActive) {
+                this.clearActiveViewer();
+            } else {
+                this.scheduleRender();
+            }
         },
         queryPdb() {
             if (this.mode === 2) {
@@ -378,6 +389,7 @@ export default {
     },
     async beforeDestroy() {
         this.destroyed = true;
+        this.activeSessionId = (this.activeSessionId || 0) + 1;
         document.removeEventListener('visibilitychange', this.handleVisibilityChange);
         this.$refs.canvas?.removeEventListener('pointerdown', this.handlePointerInteraction);
         try {
@@ -385,7 +397,7 @@ export default {
         } catch (e) {
             // Teardown should continue if an in-flight thumbnail render failed.
         }
-        await this.disposePlugin();
+        await this.disposePlugin({ forceContextLoss: true });
     },
 };
 </script>

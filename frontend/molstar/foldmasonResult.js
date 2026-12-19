@@ -1,4 +1,5 @@
 import { OrderedSet } from 'molstar/lib/mol-data/int';
+import { Mat4 } from 'molstar/lib/mol-math/linear-algebra';
 import { structuresToCif } from './structureExport.js';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder';
 import { tmalign, parseMatrix as parseTMMatrix } from 'tmalign-wasm';
@@ -63,11 +64,22 @@ async function addStructure(plugin, state, input, index) {
     if (index === input.reference) state.referenceStructure = structure;
 }
 
+function rootCellRef(plugin, ref) {
+    const tree = plugin.state.data.tree;
+    let current = ref;
+    while (current) {
+        const parent = tree.transforms.get(current)?.parent;
+        if (!parent || parent === tree.root.ref) return current;
+        current = parent;
+    }
+    return ref;
+}
+
 async function removeStructure(plugin, state, index) {
     const item = state.structures.get(index);
     if (!item) return;
     if (item.structure?.ref) {
-        await plugin.state.data.build().delete(item.structure.ref).commit();
+        await plugin.state.data.build().delete(rootCellRef(plugin, item.structure.ref)).commit();
     }
     state.structures.delete(index);
 }
@@ -79,6 +91,8 @@ function resetSceneState(state, input) {
     state.structures = new Map();
     state.referenceStructure = null;
     state.focusKey = null;
+    state.selectionKey = null;
+    state.previewKey = null;
 }
 
 async function rebuildScene(plugin, state, input) {
@@ -106,12 +120,14 @@ async function updateStructures(plugin, state, input) {
     }
 
     const next = new Set(input.selection);
+    let structureChanged = false;
     for (const index of Array.from(state.structures.keys())) {
-        if (!next.has(index)) await removeStructure(plugin, state, index);
+        if (!next.has(index)) { await removeStructure(plugin, state, index); structureChanged = true; }
     }
     for (const index of input.selection) {
-        if (!state.structures.has(index)) await addStructure(plugin, state, input, index);
+        if (!state.structures.has(index)) { await addStructure(plugin, state, input, index); structureChanged = true; }
     }
+    if (structureChanged) { state.selectionKey = null; state.previewKey = null; }
     if (state.mask !== input.mask) {
         state.mask = input.mask;
         await updateMasks(plugin, state, input);
@@ -134,7 +150,11 @@ async function updateMasks(plugin, state, input) {
 }
 
 async function setSelection(plugin, state, input) {
-    const loci = lociForColumns(state, input.selectedColumns || []);
+    const cols = input.selectedColumns || [];
+    const key = cols.join(',');
+    if (state.selectionKey === key) return;
+    state.selectionKey = key;
+    const loci = lociForColumns(state, cols);
     plugin.managers.interactivity.lociSelects.deselectAll();
     for (const item of loci) {
         plugin.managers.interactivity.lociSelects.select({ loci: item }, false);
@@ -143,12 +163,16 @@ async function setSelection(plugin, state, input) {
 
 async function setPreview(plugin, state, input) {
     const column = input.previewColumn;
-    if (!Number.isInteger(column) || column < 0) {
+    const structIdx = Number.isInteger(input.previewStructureIndex) ? input.previewStructureIndex : -1;
+    const key = Number.isInteger(column) && column >= 0 ? `${structIdx}:${column}` : null;
+    if (state.previewKey === key) return;
+    state.previewKey = key;
+    if (key === null) {
         plugin.managers.interactivity.lociHighlights.clearHighlights();
         return;
     }
-    if (Number.isInteger(input.previewStructureIndex) && input.previewStructureIndex >= 0) {
-        const item = state.structures.get(input.previewStructureIndex);
+    if (structIdx >= 0) {
+        const item = state.structures.get(structIdx);
         const loci = item ? lociForItem(item, [column]) : null;
         if (loci) {
             plugin.managers.interactivity.lociHighlights.highlightOnly({ loci }, false);
@@ -158,11 +182,10 @@ async function setPreview(plugin, state, input) {
         return;
     }
     const loci = lociForColumns(state, [column]);
-    if (loci.length === 0) {
-        plugin.managers.interactivity.lociHighlights.clearHighlights();
-        return;
+    plugin.managers.interactivity.lociHighlights.clearHighlights();
+    for (const item of loci) {
+        plugin.managers.interactivity.lociHighlights.highlight({ loci: item }, false);
     }
-    plugin.managers.interactivity.lociHighlights.highlightOnly({ loci: loci[0] }, false);
 }
 
 async function setFocus(plugin, state, input) {
@@ -173,7 +196,7 @@ async function setFocus(plugin, state, input) {
     if (!Number.isInteger(focus) || focus < 0) return;
     const reference = state.structures.get(input.reference);
     if (!reference) return;
-    const loci = lociForItem(reference, input.selectedColumns || [focus]);
+    const loci = lociForItem(reference, input.selectedColumns?.length ? input.selectedColumns : [focus]);
     if (!loci) return;
     plugin.managers.camera.focusLoci(loci, {
         durationMs: 250,
@@ -304,9 +327,11 @@ function residueIndexForColumn(seq, column) {
 
 async function superpositionMatrix(reference, target) {
     const alignment = mockAlignment(reference.aa, target.aa);
+    if (!alignment.qAln || !alignment.dbAln) return Mat4.identity();
     const fasta = `>target\n${alignment.dbAln}\n\n>query\n${alignment.qAln}`;
     const referencePDB = subPDB(mockPDB(reference.ca, reference.aa.replace(/-/g, ''), 'A'), alignment.qStartPos, alignment.qEndPos);
     const targetPDB = subPDB(mockPDB(target.ca, target.aa.replace(/-/g, ''), 'A'), alignment.dbStartPos, alignment.dbEndPos);
+    if (!referencePDB || !targetPDB) return Mat4.identity();
     const { matrix } = await tmalign(targetPDB, referencePDB, fasta);
     const { t, u } = parseTMMatrix(matrix);
     return mat4FromRotationTranslation(t, u);
@@ -360,8 +385,16 @@ function mockAlignment(one, two) {
         }
         m++;
     }
-    res.qStartPos++;
-    res.dbStartPos++;
+    if (started) {
+        if (qBuffer.length > 0) {
+            res.qAln += qBuffer[0];
+            res.dbAln += tBuffer[0];
+        }
+        res.qStartPos++;
+        res.dbStartPos++;
+        res.qEndPos++;
+        res.dbEndPos++;
+    }
     res.qSeq = one.replace(/-/g, '');
     res.tSeq = two.replace(/-/g, '');
     return res;
