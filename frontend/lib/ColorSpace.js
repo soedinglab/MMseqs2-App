@@ -49,7 +49,9 @@ function rgb2hsl(hex) {
       s /= l < 0.5 ? max + min : 2 - max - min;
       h *= 60;
     } else {
-      s = l > 0 && l < 1 ? 0 : h;
+      // Modified from d3-color: return 0 instead of NaN so callers can emit valid CSS hsl()
+      h = 0;
+      s = 0;
     }
     return [h, s, l];
 }

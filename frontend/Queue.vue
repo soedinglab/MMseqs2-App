@@ -45,11 +45,21 @@ export default {
     created() {
         this.fetchData();
     },
+    beforeDestroy() {
+        if (this.pollTimer) {
+            clearTimeout(this.pollTimer);
+            this.pollTimer = null;
+        }
+    },
     watch: {
         '$route': 'fetchData'
     },
     methods: {
         fetchData() {
+            if (this.pollTimer) {
+                clearTimeout(this.pollTimer);
+                this.pollTimer = null;
+            }
             const ticket = this.$route.params.ticket;
             if (typeof (ticket) === "undefined") {
                 this.status = "ERROR";
@@ -58,6 +68,7 @@ export default {
 
             this.$axios.get("api/ticket/" + ticket).then(
                 (response) => {
+                    if (this._isDestroyed || ticket !== this.$route.params.ticket) return;
                     const data = response.data;
                     this.status = data.status;
                     switch (this.status) {
@@ -73,6 +84,7 @@ export default {
                         case "COMPLETE":
                             this.$axios.get("api/ticket/type/" + ticket).then(
                             (response) => {
+                                if (this._isDestroyed || ticket !== this.$route.params.ticket) return;
                                 const type = response.data.type;
                                 setJobType(ticket, type);
                                 if (type === "index") {
@@ -89,15 +101,21 @@ export default {
                                     return;
                                 }
                                 this.$router.replace({ name: route.name, params: route.params });
+                            },
+                            () => {
+                                if (this._isDestroyed || ticket !== this.$route.params.ticket) return;
+                                this.status = "FAILED";
+                                this.error = "Could not query job type. Please try again later.";
                             })
                             break;
                         default:
                             this.error = "Please wait..."
-                            setTimeout(this.fetchData.bind(this), 1000);
+                            this.pollTimer = setTimeout(() => this.fetchData(), 1000);
                             break;
                     }
                 },
                 () => {
+                    if (this._isDestroyed || ticket !== this.$route.params.ticket) return;
                     this.status = "FAILED";
                     this.error = "Could not query job status. Please try again later.";
                 }

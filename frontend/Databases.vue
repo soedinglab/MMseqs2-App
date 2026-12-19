@@ -103,10 +103,21 @@ export default {
     created() {
         this.fetchData();
     },
+    beforeDestroy() {
+        if (this.pollTimer) {
+            clearTimeout(this.pollTimer);
+            this.pollTimer = null;
+        }
+    },
     methods: {
         async fetchData() {
+            if (this.pollTimer) {
+                clearTimeout(this.pollTimer);
+                this.pollTimer = null;
+            }
             try {
                 const response = await this.$axios.get("api/databases/all");
+                if (this._isDestroyed) return;
                 this.dbqueried = true;
                 this.dberror = false;
                 this.availableDatabases = response.data.databases;
@@ -140,7 +151,7 @@ export default {
                 }
 
                 if (this.availableDatabases.some(db => db.status === "PENDING" || db.status === "RUNNING")) {
-                    setTimeout(this.fetchData, 1000);
+                    this.pollTimer = setTimeout(() => this.fetchData(), 1000);
                 }
             } catch (error) {
                 this.dberror = true;

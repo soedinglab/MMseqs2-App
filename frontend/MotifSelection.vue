@@ -32,9 +32,9 @@
             <div class="monospace"
                 @pointerup="onSpanPointerUp"
             >
-            <span
-                v-if="chain.length > 0 && chain[0][1] % 10 > 1"
+            <template v-if="chain.length > 0 && chain[0][1] % 10 > 1"><span
                 v-for="i in (chain[0][1] % 10) - 1"
+                :key="'f-' + i"
                 class="residue filler"
                 >
                 &nbsp;
@@ -42,7 +42,7 @@
                 &nbsp;
                 <br>
                 &nbsp;
-            </span><span
+            </span></template><span
                 v-for="res in chain"
                 class="residue selectable"
                 :class="{
@@ -218,7 +218,7 @@ export default {
                 target = this.spanLast;
             }
 
-            if (target) {
+            if (target && target.chain === this.spanStart.chain) {
                 this.toggleSpanRange(
                     target.chain,
                     this.spanStart.pos,

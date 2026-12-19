@@ -48,7 +48,7 @@
             <v-card-actions>
                 <v-spacer></v-spacer>
                 <v-btn text @click.native="show = false">Cancel</v-btn>
-                <v-btn type="submit" color="primary" text @click.native="loadSelected" :disabled="this.accession.length == 0 || loading">{{ source == 'QBioLip' ? 'Search' : 'Load' }}</v-btn>
+                <v-btn type="submit" color="primary" text :disabled="this.accession.length == 0 || loading">{{ source == 'QBioLip' ? 'Search' : 'Load' }}</v-btn>
             </v-card-actions>
             </form>
         </v-card>

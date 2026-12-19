@@ -224,6 +224,7 @@ function parsePdbStructure(data) {
     const atoms = [];
     for (const line of String(data || '').split('\n')) {
         const record = line.slice(0, 6).trim();
+        if (record === 'ENDMDL' && atoms.length > 0) break;
         if (record !== 'ATOM' && record !== 'HETATM') continue;
         const atom = {
             index: atoms.length,
@@ -279,17 +280,27 @@ function parseCifStructure(data) {
         }
         const h = Object.fromEntries(headers.map((header, index) => [header, index]));
         const width = headers.length;
+        const cifVal = (row, col) => {
+            const v = col !== undefined ? row[col] : undefined;
+            return v && v !== '.' && v !== '?' ? v : '';
+        };
+        let firstModel = null;
         while (i + width <= tokens.length && tokens[i] !== 'loop_') {
             if (tokens[i]?.startsWith('_')) break;
             const row = tokens.slice(i, i + width);
-            const record = row[h['_atom_site.group_PDB']] || 'ATOM';
-            const resno = Number.parseInt(row[h['_atom_site.auth_seq_id']] || row[h['_atom_site.label_seq_id']], 10);
+            const modelNum = cifVal(row, h['_atom_site.pdbx_PDB_model_num']);
+            if (modelNum) {
+                if (firstModel === null) firstModel = modelNum;
+                else if (modelNum !== firstModel) { i += width; continue; }
+            }
+            const record = cifVal(row, h['_atom_site.group_PDB']) || 'ATOM';
+            const resno = Number.parseInt(cifVal(row, h['_atom_site.auth_seq_id']) || cifVal(row, h['_atom_site.label_seq_id']), 10);
             const atom = {
                 index: atoms.length,
                 record,
-                atomname: row[h['_atom_site.auth_atom_id']] || row[h['_atom_site.label_atom_id']] || '',
-                resname: row[h['_atom_site.auth_comp_id']] || row[h['_atom_site.label_comp_id']] || '',
-                chainname: row[h['_atom_site.auth_asym_id']] || row[h['_atom_site.label_asym_id']] || '_',
+                atomname: cifVal(row, h['_atom_site.auth_atom_id']) || cifVal(row, h['_atom_site.label_atom_id']) || '',
+                resname: cifVal(row, h['_atom_site.auth_comp_id']) || cifVal(row, h['_atom_site.label_comp_id']) || '',
+                chainname: cifVal(row, h['_atom_site.auth_asym_id']) || cifVal(row, h['_atom_site.label_asym_id']) || '_',
                 resno,
                 x: Number.parseFloat(row[h['_atom_site.Cartn_x']]),
                 y: Number.parseFloat(row[h['_atom_site.Cartn_y']]),
@@ -447,7 +458,7 @@ export default {
             storage.setItem('email', value);
         },
         motif(value) {
-            storage.setItem('motif', value);
+            storage.setItem('motif', value || '');
         },
         query: debounce(async function(value) {
             let prev = await db.getItem('folddisco.query')

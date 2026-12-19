@@ -64,6 +64,7 @@ export default {
             loading: false,
             show: false,
             disabled: false,
+            error: "",
         };
     },
     computed: {
@@ -80,8 +81,8 @@ export default {
                 start = start + 1;
                 seq = this.query.substring(start);
             }
-            if (seq.length < 3000 && /^[A-Za-z\n]+$/.test(seq)) {
-                seq = seq.replace(/\n/g, "");
+            if (seq.length < 3000 && /^[A-Za-z\r\n]+$/.test(seq)) {
+                seq = seq.replace(/[\r\n]/g, "");
                 seq = seq.toUpperCase();
                 return seq;
             }
@@ -135,10 +136,10 @@ export default {
                 .then((response) => {
                     this.$emit('predict', response.data);
                 }).catch((error) => {
-                    if (typeof error.response.data !== 'undefined') {
+                    if (error?.response?.data !== undefined) {
                         this.error = "Error: " + error.response.data;
                     } else {
-                        this.error = error;
+                        this.error = String(error);
                     }
                     this.show = true;
                     this.color = "error";
@@ -153,10 +154,10 @@ export default {
                 .then((response) => {
                     this.$emit('predict', cleanFasta(this.query) + '\n>3DI\n' + response.data);
                 }).catch((error) => {
-                    if (typeof error.response.data !== 'undefined') {
+                    if (error?.response?.data !== undefined) {
                         this.error = "Error: " + error.response.data;
                     } else {
-                        this.error = error;
+                        this.error = String(error);
                     }
                     this.show = true;
                     this.color = "error";

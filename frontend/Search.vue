@@ -272,7 +272,7 @@ export default {
                     request.q += '\n';
                 }
             }
-            if (__APP__ == "mmseqs" && typeof(value) === 'string' && request.q != '') {
+            if (__APP__ == "mmseqs" && typeof(request.q) === 'string' && request.q != '') {
                 // Fix query to always be a valid FASTA sequence
                 request.q = request.q.trim();
                 if (request.q[0] != '>') {

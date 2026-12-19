@@ -1,7 +1,7 @@
 // Reading an accession and a chain out of a target name. Extracted from Utilities.js
 
 export const getChainName = (name) => {
-  if (/_v[0-9]+$/.test(name) || /^AF-\W+-/.test(name)) {
+  if (/_v[0-9]+$/.test(name) || /^AF-\w+-/.test(name)) {
     return "A";
   }
 

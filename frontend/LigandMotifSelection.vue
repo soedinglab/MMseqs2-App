@@ -21,7 +21,7 @@
                     :min="2.0"
                     :max="8.0"
                     :step="0.5"
-                    :disabled="ligandMotifs.length === 0"
+                    :disabled="!hasLigands"
                     thumb-label="always"
                     hide-details
                 ></v-slider>
@@ -35,7 +35,7 @@
             ></v-progress-circular>
 
             <div v-else-if="ligandMotifs.length === 0" class="text-center my-4">
-                No ligands found in the structure.
+                {{ hasLigands ? 'No polymer residues within the selected cutoff.' : 'No ligands found in the structure.' }}
             </div>
 
             <v-list v-else dense class="ligand-motif-list">
@@ -71,11 +71,11 @@ function sortResidueStrings(a, b) {
     return (posA - 0) - (posB - 0);
 }
 
-function distance(a, b) {
+function distanceSq(a, b) {
     const dx = a.x - b.x;
     const dy = a.y - b.y;
     const dz = a.z - b.z;
-    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return dx * dx + dy * dy + dz * dz;
 }
 
 function unquoteCifString(val = "") {
@@ -147,6 +147,7 @@ export default {
             inSelection: false,
             loading: false,
             cutoff: 3.5, // Angstrom
+            hasLigands: false,
             ligandMotifs: [], // { ligand: string, neighbors: string[], motifString: string }
         };
     },
@@ -173,6 +174,7 @@ export default {
     methods: {
         async calculateMotifs() {
             if (!this.queryStructure) {
+                this.hasLigands = false;
                 this.ligandMotifs = [];
                 return;
             }
@@ -181,10 +183,14 @@ export default {
             const structure = this.queryStructure;
             const foundMotifs = [];
             const nameLookup = getNonPolyIdNameLookup(structure.extraData?.cif);
+            const cutoffSq = this.cutoff * this.cutoff;
+            const polymerResidues = (structure.residues || []).filter(r => r.isPolymer());
+            let hasLigands = false;
 
             try {
                 structure.eachResidue(res => {
                     if (res.isPolymer() || res.isWater()) return;
+                    hasLigands = true;
 
                     const chain = res.chainname || "_";
                     const ligID = res.resname in nameLookup
@@ -192,11 +198,22 @@ export default {
                         : `${res.resname} ${chain}${res.resno}`;
 
                     const neighborResidues = new Set();
-                    for (const ligAtom of res.atoms || []) {
-                        for (const neighborRes of structure.residues || []) {
-                            if (!neighborRes.isPolymer() || neighborRes.resno === res.resno) continue;
-                            if ((neighborRes.atoms || []).some(atom => distance(atom, ligAtom) <= this.cutoff)) {
-                                neighborResidues.add(`${neighborRes.chainname}${neighborRes.resno}`);
+                    const ligAtoms = res.atoms || [];
+                    for (const neighborRes of polymerResidues) {
+                        const key = `${neighborRes.chainname}${neighborRes.resno}`;
+                        if (neighborResidues.has(key)) {
+                            continue;
+                        }
+                        const atoms = neighborRes.atoms || [];
+                        let found = false;
+                        for (let i = 0; i < ligAtoms.length && !found; i++) {
+                            const ligAtom = ligAtoms[i];
+                            for (let j = 0; j < atoms.length; j++) {
+                                if (distanceSq(atoms[j], ligAtom) <= cutoffSq) {
+                                    neighborResidues.add(key);
+                                    found = true;
+                                    break;
+                                }
                             }
                         }
                     }
@@ -214,6 +231,7 @@ export default {
             } catch (error) {
                 console.error("Error calculating ligand motifs:", error);
             } finally {
+                this.hasLigands = hasLigands;
                 this.ligandMotifs = foundMotifs.sort((a,b) => a.ligand.localeCompare(b.ligand));
                 this.loading = false;
             }

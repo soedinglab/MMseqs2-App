@@ -36,10 +36,12 @@ const router = __LOCAL__
       routes: [
         { path: "/", redirect: { name: "search" } },
         { path: "/foldseek", redirect: { name: "search" } },
+        { path: "/mmseqs", redirect: { name: "search" } },
         { name: "search", path: "/search", component: Search },
         { path: "/foldseek-multimer", redirect: { name: "multimer" } },
         { path: "/complex", redirect: { name: "multimer" } },
         { name: "multimer", path: "/multimer", component: MultimerSearch },
+        { path: "/foldseek-interface", redirect: { name: "interface" } },
         { name: "interface", path: "/interface", component: InterfaceSearch },
         { name: "foldmason", path: "/foldmason", component: FoldMasonSearch },
         { name: "folddisco", path: "/folddisco", component: FoldDiscoSearch },

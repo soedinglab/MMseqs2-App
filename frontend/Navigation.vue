@@ -339,9 +339,10 @@ export default {
             return message;
         },
         shouldExpand(expand) {
-            if (expand)
+            if (expand) {
                 this.opened = expand;
-                this.mini = false
+                this.mini = false;
+            }
         },
         toggleMini() {
             if (!this.mini && !this.$vuetify.breakpoint.smAndDown) {

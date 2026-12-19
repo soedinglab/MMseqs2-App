@@ -8,7 +8,7 @@ const fakeLocalStorage = (() => {
       return store[key] || null;
     },
     setItem(key, value) {
-      store[key] = value.toString();
+      store[key] = String(value);
     },
     removeItem(key) {
       delete store[key];
@@ -30,7 +30,7 @@ try {
 
 const storage = localStorageEnabled ? window.localStorage : fakeLocalStorage;
 
-const StorageWrapper = (prefix) => {
+function StorageWrapper(prefix) {
   return {
     getItem(key) {
       return storage.getItem(`${prefix}.${key}`);
