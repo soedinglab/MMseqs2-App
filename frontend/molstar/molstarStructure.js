@@ -43,9 +43,7 @@ for (const [one, three] of Object.entries(OneToThree)) {
 
 const CartoonQualityPresets = {
     viewer: {
-        quality: 'highest',
-        linearSegments: 18,
-        radialSegments: 36,
+        quality: 'auto',
     },
     thumbnail: {
         quality: 'higher',

@@ -53,11 +53,11 @@
                 @click="toggleResidue(key, res[1])"
                 @selectstart="toggleSpanStart(key, res[1])"
                 @pointerenter="spanEnter(key, res[1])"
-                @pointerleave="spanLeave(key, res[1])"
             >
             <span
                 class="position"
-                >{{ ((highlight && highlight.chain == key && highlight.pos == res[1]) || res[1] % 10 == 0) ? res[1] : '' }}</span>
+                :data-pos="res[1]"
+                >{{ res[1] % 10 == 0 ? res[1] : '' }}</span>
                 <br>
                 <span class="aa">{{ res[2] }}</span>
                 <br>
@@ -101,8 +101,6 @@ export default {
         return {
             inSelection: false,
             spanStart: null,
-            spanLast:  null,
-            highlight: null,
         };
     },
     computed: {
@@ -193,10 +191,6 @@ export default {
         },
         spanEnter(chain, pos) {
             this.spanLast = { chain, pos };
-            this.highlight = { chain, pos };
-        },
-        spanLeave(chain, pos) {
-            this.highlight = null;
         },
         onSpanPointerUp(e) {
             if (!this.spanStart) {
@@ -277,6 +271,10 @@ export default {
     position: absolute;
     font-weight: normal;
     font-size: 0.7em;
+}
+
+.residue.selectable:hover .position:empty::after {
+    content: attr(data-pos);
 }
 
 .position, .ss, .filler {

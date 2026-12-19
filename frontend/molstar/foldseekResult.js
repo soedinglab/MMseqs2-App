@@ -659,33 +659,24 @@ function separationTransform(translation) {
     return mat4FromRotationTranslation(translation, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
 }
 
-async function setInterfaceSeparation(plugin, state, input, separated, { animate = true } = {}) {
+async function setInterfaceSeparation(plugin, state, input, separated) {
     const target = state.target?.structure;
     if (!target) return;
 
     if (separated) await orientInterfaceForSeparation(plugin, state);
 
-    const from = state.interfaceSeparation || [0, 0, 0];
     const to = separated
         ? interfaceSeparationTranslation(plugin, state, state.interfaceTargetBase || target, state.query?.structure)
         : [0, 0, 0];
-    const steps = animate ? 10 : 1;
-    for (let step = 1; step <= steps; step++) {
-        const progress = step / steps;
-        // Smoothstep eases into and out of the stacked position.
-        const eased = progress * progress * (3 - 2 * progress);
-        const translation = from.map((value, index) => value + (to[index] - value) * eased);
-        await plugin.state.data.build()
-            .to(target)
-            .update({
-                transform: {
-                    name: 'matrix',
-                    params: { data: separationTransform(translation), transpose: false },
-                },
-            })
-            .commit({ doNotUpdateCurrent: true });
-        if (animate && step < steps) await new Promise(resolve => setTimeout(resolve, 24));
-    }
+    await plugin.state.data.build()
+        .to(target)
+        .update({
+            transform: {
+                name: 'matrix',
+                params: { data: separationTransform(to), transpose: false },
+            },
+        })
+        .commit({ doNotUpdateCurrent: true });
     state.interfaceSeparation = to;
     await setArrows(plugin, state, input, { force: true });
     // Let Mol* publish the final transformed bounds before deriving the camera

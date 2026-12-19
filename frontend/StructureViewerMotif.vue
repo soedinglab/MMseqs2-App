@@ -12,6 +12,7 @@
         @toggleQuery="handleToggleQuery"
         @toggleTarget="handleToggleTarget"
         @sceneEvent="handleSceneEvent"
+        @fullscreenChange="isFullscreen = $event"
     >
         <template v-slot:overlay>
             <table class="tmscore-panel" :class="{ fullscreen: isFullscreen }">

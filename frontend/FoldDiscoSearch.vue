@@ -243,55 +243,64 @@ function parsePdbStructure(data) {
     return makeStructureFromAtoms(atoms);
 }
 
-function tokenizeCif(text) {
-    const tokens = [];
+function tokenizeCifLine(line, out) {
     const re = /'(?:[^']|'')*'|"(?:[^"]|"")*"|\S+/g;
-    for (const line of String(text || '').split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        let match;
-        while ((match = re.exec(line))) {
-            let token = match[0];
-            if ((token[0] === "'" && token[token.length - 1] === "'")
-                || (token[0] === '"' && token[token.length - 1] === '"')) {
-                token = token.slice(1, -1);
-            }
-            tokens.push(token);
+    let match;
+    while ((match = re.exec(line))) {
+        let token = match[0];
+        if ((token[0] === "'" && token[token.length - 1] === "'")
+            || (token[0] === '"' && token[token.length - 1] === '"')) {
+            token = token.slice(1, -1);
         }
+        out.push(token);
     }
-    return tokens;
 }
 
 function parseCifStructure(data) {
-    const tokens = tokenizeCif(data);
+    const lines = String(data || '').split('\n');
     const atoms = [];
-    for (let i = 0; i < tokens.length; i++) {
-        if (tokens[i] !== 'loop_') continue;
+    const cifVal = (row, col) => {
+        const v = col !== undefined ? row[col] : undefined;
+        return v && v !== '.' && v !== '?' ? v : '';
+    };
+    for (let li = 0; li < lines.length; li++) {
+        if (lines[li].trim() !== 'loop_') {
+            continue;
+        }
         const headers = [];
-        i++;
-        while (i < tokens.length && tokens[i].startsWith('_')) {
-            headers.push(tokens[i]);
-            i++;
+        let j = li + 1;
+        while (j < lines.length) {
+            const t = lines[j].trim();
+            if (!t || t.startsWith('#')) { j++; continue; }
+            if (!t.startsWith('_')) break;
+            headers.push(t);
+            j++;
         }
         if (!headers.some(header => header.startsWith('_atom_site.'))) {
-            while (i < tokens.length && tokens[i] !== 'loop_') i++;
-            i--;
+            li = j - 1;
             continue;
         }
         const h = Object.fromEntries(headers.map((header, index) => [header, index]));
         const width = headers.length;
-        const cifVal = (row, col) => {
-            const v = col !== undefined ? row[col] : undefined;
-            return v && v !== '.' && v !== '?' ? v : '';
-        };
+        const tokens = [];
+        for (; j < lines.length; j++) {
+            const t = lines[j].trim();
+            if (!t) {
+                continue;
+            }
+            if (t.startsWith('#') || t === 'loop_' || t.startsWith('_') || t.startsWith('data_')) break;
+            tokenizeCifLine(lines[j], tokens);
+        }
         let firstModel = null;
-        while (i + width <= tokens.length && tokens[i] !== 'loop_') {
-            if (tokens[i]?.startsWith('_')) break;
+        for (let i = 0; i + width <= tokens.length; i += width) {
             const row = tokens.slice(i, i + width);
             const modelNum = cifVal(row, h['_atom_site.pdbx_PDB_model_num']);
             if (modelNum) {
-                if (firstModel === null) firstModel = modelNum;
-                else if (modelNum !== firstModel) { i += width; continue; }
+                if (firstModel === null) {
+                    firstModel = modelNum;
+                } else if (modelNum !== firstModel) {
+                    continue;
+                }
             }
             const record = cifVal(row, h['_atom_site.group_PDB']) || 'ATOM';
             const resno = Number.parseInt(cifVal(row, h['_atom_site.auth_seq_id']) || cifVal(row, h['_atom_site.label_seq_id']), 10);
@@ -309,9 +318,8 @@ function parseCifStructure(data) {
             if (Number.isFinite(atom.resno) && Number.isFinite(atom.x) && Number.isFinite(atom.y) && Number.isFinite(atom.z)) {
                 atoms.push(atom);
             }
-            i += width;
         }
-        i--;
+        li = j - 1;
     }
     return makeStructureFromAtoms(atoms);
 }

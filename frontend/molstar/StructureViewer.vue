@@ -262,6 +262,7 @@ export default {
         },
         handleFullscreenChange() {
             this.isFullscreen = document.fullscreenElement === this.$refs.structurepanel;
+            this.$emit('fullscreenChange', this.isFullscreen);
             this.$nextTick(this.handleResize);
         },
         handleToggleFullscreen() {
