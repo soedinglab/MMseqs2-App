@@ -35,7 +35,7 @@ function tryLinkTargetToDB(target, db) {
     ) {
       return "https://www.uniprot.org/uniprot/" + target;
     } else if (res.startsWith("eggnog_")) {
-      return "http://eggnogdb.embl.de/#/app/results?target_nogs=" + target;
+      return "https://eggnog5.embl.de/#/app/results?target_nogs=" + target;
     } else if (res.startsWith("cdd")) {
       return (
         "https://www.ncbi.nlm.nih.gov/Structure/cdd/cddsrv.cgi?uid=" + target
@@ -75,8 +75,9 @@ function tryLinkTargetToDB(target, db) {
         );
       } else if (target.startsWith("MGYP")) {
         return (
-          "https://esmatlas.com/explore/detail/" +
-          target.replaceAll(/\.(cif|pdb)(\.gz)?/g, "")
+          "https://www.ebi.ac.uk/metagenomics/proteins/" +
+          target.replaceAll(/\.(cif|pdb)(\.gz)?/g, "") +
+          "/"
         );
       } else if (target.startsWith("LevyLab_")) {
         let accession = target.split("_")[1];

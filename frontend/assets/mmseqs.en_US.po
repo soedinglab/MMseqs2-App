@@ -26,8 +26,8 @@ msgstr ""
 
 msgid "CITATION"
 msgstr ""
-"Mirdita M., Steinegger M., and Söding J., <a href=“https://doi.org/10.1093/"
-"bioinformatics/bty1057” target=“_blank” rel=“noopener”>MMseqs2 desktop and "
+"Mirdita M., Steinegger M., and Söding J., <a href=\"https://doi.org/10.1093/"
+"bioinformatics/bty1057\" target=\"_blank\" rel=\"noopener\">MMseqs2 desktop and "
 "local web server app for fast, interactive sequence searches</a>, "
 "<i>Bioinformatics</i>, 2019."
 
@@ -50,7 +50,7 @@ msgid "NAV_TITLE_3"
 msgstr "Södinglab"
 
 msgid "NAV_URL_3"
-msgstr "http://www.mpibpc.mpg.de/soeding"
+msgstr "https://www.mpinat.mpg.de/soeding"
 
 #, fuzzy
 #| msgid "QUERIES_DESCRIPTION"
