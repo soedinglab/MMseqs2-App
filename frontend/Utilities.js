@@ -282,3 +282,9 @@ export function throttle(func, delay) {
 }
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const NCBI_TAXONOMY_BASE_URL = "https://www.ncbi.nlm.nih.gov/datasets/taxonomy/";
+
+export function ncbiTaxonomyUrl(taxId) {
+  return `${NCBI_TAXONOMY_BASE_URL}${taxId}/`;
+}

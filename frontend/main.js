@@ -4,6 +4,7 @@ import Vuetify from "vuetify/lib";
 import { create } from "axios";
 import Portal from "./lib/vue-simple-portal";
 import MDI from "./MDI.js";
+import { ncbiTaxonomyUrl } from "./Utilities.js";
 
 Vue.use(Vuetify);
 Vue.use(Portal);
@@ -102,6 +103,7 @@ Vue.use({
     Vue.prototype.$ELECTRON = __ELECTRON__;
     Vue.prototype.$LOCAL = __LOCAL__;
     Vue.prototype.$MDI = MDI;
+    Vue.prototype.$ncbiTaxonomyUrl = ncbiTaxonomyUrl;
     if (__ELECTRON__) {
       const remote = require("@electron/remote");
       Vue.prototype.__OS__ = remote.app.os;

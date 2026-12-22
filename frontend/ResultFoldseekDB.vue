@@ -248,7 +248,7 @@
                         <span :title="item.description">{{ item.description }}</span>
                     </td>
                     <td class="long" v-if="entry.hasTaxonomy" data-label="Taxonomy">
-                        <a :href="'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?mode=Info&id=' + item.taxId" 
+                        <a :href="$ncbiTaxonomyUrl(item.taxId)"
                             target="_blank" 
                             rel="noopener" 
                             :title="item.taxName" 

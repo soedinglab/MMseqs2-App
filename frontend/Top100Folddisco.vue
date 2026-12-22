@@ -213,7 +213,7 @@
                             <span :title="item.description ? item.description : '-'">{{ item.description ? item.description : '-'}}</span>
                         </td>
                         <td class="long" v-if="hasTaxonomy" data-label="Taxonomy">
-                            <a v-if="item.taxName" :href="'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?mode=Info&id=' + item.taxId" 
+                            <a v-if="item.taxName" :href="$ncbiTaxonomyUrl(item.taxId)"
                             target="_blank" rel="noopener" :title="item.taxName ? item.taxName : '-'" @click.stop>{{item.taxName}}</a>
                             <span v-else>-</span>
                         </td>

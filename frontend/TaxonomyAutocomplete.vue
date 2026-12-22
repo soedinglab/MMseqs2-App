@@ -94,7 +94,7 @@ export default {
             this.isLoading = true;
             // make a new axios instance to not leak the electron access token
             const axios = create();
-            axios.get("https://api.ncbi.nlm.nih.gov/datasets/v2alpha/taxonomy/taxon_suggest/" + encodeURIComponent(name) + "?tax_rank_filter=higher_taxon")
+            axios.get("https://api.ncbi.nlm.nih.gov/datasets/v2/taxonomy/taxon_suggest/" + encodeURIComponent(name) + "?tax_rank_filter=higher_taxon")
                 .then(response => {
                     if (reqId !== this.taxReqId) return;
                     if (response.status == 200 && response.data.hasOwnProperty("sci_name_and_ids")) {

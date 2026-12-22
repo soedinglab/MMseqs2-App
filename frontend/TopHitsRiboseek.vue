@@ -39,7 +39,7 @@
                             <span>{{ entry.topHit.description }}</span>
                         </div>
                         <div class="card-content-entry" v-if="entry.hasTaxonomy" data-label="Taxonomy">
-                            <a :href="'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?mode=Info&id=' + entry.topHit.taxId"
+                            <a :href="$ncbiTaxonomyUrl(entry.topHit.taxId)"
                                 target="_blank" rel="noopener" :title="entry.topHit.taxName" @click.stop>{{ entry.topHit.taxName }}</a>
                         </div>
                         <div class="card-content-entry" data-label="Sequence Identity"><span>{{ entry.topHit.seqId }}</span></div>

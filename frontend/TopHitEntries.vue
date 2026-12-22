@@ -82,7 +82,7 @@
                 <div class="card-content-entry" v-if="entry.hasTaxonomy"
                 data-label="Taxonomy">
                     <a 
-                    :href="'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?mode=Info&id=' + selectedObject.taxId" 
+                    :href="$ncbiTaxonomyUrl(selectedObject.taxId)"
                     target="_blank"
                     rel="noopener"
                     :title="selectedObject.taxName"

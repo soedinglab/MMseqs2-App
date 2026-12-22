@@ -232,7 +232,7 @@
                     </td>
                     <td class="long" v-if="hasTaxonomy" data-label="Taxonomy">
                         <a v-if="item.taxName"
-                            :href="'https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?mode=Info&id=' + item.taxId" 
+                            :href="$ncbiTaxonomyUrl(item.taxId)"
                             target="_blank" 
                             rel="noopener" 
                             :title="item.taxName" 
